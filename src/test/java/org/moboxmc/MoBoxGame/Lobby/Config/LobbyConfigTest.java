@@ -1,15 +1,13 @@
 package org.moboxmc.MoBoxGame.Lobby.Config;
 
 import org.junit.Test;
+import org.moboxmc.MoBoxGame.Lib.Config.Config;
 import org.moboxmc.MoBoxGame.Lib.Config.MapConfig;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
-import org.yaml.snakeyaml.Yaml;
 
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -53,20 +51,18 @@ public class LobbyConfigTest {
     }
 
     @Test
-    public void pluginDescriptorContainsCommands() {
-        InputStream input = getClass().getClassLoader().getResourceAsStream("plugin.yml");
-        assertNotNull(input);
-        Map<?,?> descriptor = (Map<?,?>) new Yaml().load(input);
-        assertEquals("org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby",descriptor.get("main"));
-        List<?> dependencies = (List<?>) descriptor.get("depend");
-        assertNotNull(dependencies);
-        assertTrue(dependencies.contains("MoBoxGame-Lib"));
-        Map<?,?> commands = (Map<?,?>) descriptor.get("commands");
-        assertNotNull(commands);
-        assertTrue(commands.containsKey("lobby"));
-        assertTrue(commands.containsKey("queue"));
-        assertTrue(commands.containsKey("rooms"));
-        assertTrue(commands.containsKey("spectate"));
-        assertTrue(commands.containsKey("spawn"));
+    public void pluginDescriptorContainsCommands() throws Exception {
+        Path dataDirectory = Files.createTempDirectory("moboxgame-lobby-plugin-descriptor-test");
+        YamlConfigService service = new YamlConfigService(dataDirectory,"plugin.yml","plugin.yml");
+        Config descriptor = service.getConfig();
+
+        assertEquals("org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby",
+                descriptor.getString("main",""));
+        assertTrue(descriptor.getStringList("depend").contains("MoBoxGame-Lib"));
+        assertTrue(descriptor.contains("commands.lobby"));
+        assertTrue(descriptor.contains("commands.queue"));
+        assertTrue(descriptor.contains("commands.rooms"));
+        assertTrue(descriptor.contains("commands.spectate"));
+        assertTrue(descriptor.contains("commands.spawn"));
     }
 }

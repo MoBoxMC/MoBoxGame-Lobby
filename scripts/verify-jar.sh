@@ -13,6 +13,10 @@ if grep -q '^org/moboxmc/MoBoxGame/Lib/' <<< "${entries}"; then
   echo "错误：Lobby JAR 仍包含共享 Lib 类"
   exit 1
 fi
+if grep -q '^org/yaml/snakeyaml/' <<< "${entries}"; then
+  echo "错误：Lobby JAR 仍包含 SnakeYAML 类"
+  exit 1
+fi
 if ! grep -qx 'plugin.yml' <<< "${entries}"; then
   echo "错误：Lobby JAR 缺少 plugin.yml"
   exit 1

@@ -95,7 +95,7 @@ plugins/
 └─ MoBoxGame-Lobby-0.1.0-SNAPSHOT.jar
 ```
 
-Lobby 的 `config.yml` 与 `messages.yml` 仍由本插件独立加载；共享 Lib 的配置和消息不会替代 Lobby 本地文件。
+Lobby 的 `config.yml` 与 `messages.yml` 仍由本插件独立加载；共享 Lib 的配置和消息不会替代 Lobby 本地文件。SnakeYAML 由共享 Lib 内部提供和重定位，Lobby POM 不声明 SnakeYAML。
 
 ## 公共 API
 
@@ -122,5 +122,5 @@ LobbyApi api = LobbyApiProvider.get();
 
 - push / pull request：自动执行 Maven 构建和测试。
 - 推送 `v*` 标签：自动构建并创建 GitHub Release，附加 JAR 和 SHA256SUMS.txt。
-- 构建流程会检查 JAR 不包含 Lib 类，并确认 `plugin.yml` 声明 `MoBoxGame-Lib` 依赖。
+- 构建流程会检查 JAR 不包含 Lib/SnakeYAML 类，并确认 `plugin.yml` 声明 `MoBoxGame-Lib` 依赖。
 

@@ -15,6 +15,10 @@ try {
     if ($null -ne $libEntry) {
         throw "Lobby JAR 仍包含共享 Lib 类"
     }
+    $yamlEntry = $archive.Entries | Where-Object { $_.FullName -like "org/yaml/snakeyaml/*" } | Select-Object -First 1
+    if ($null -ne $yamlEntry) {
+        throw "Lobby JAR 仍包含 SnakeYAML 类"
+    }
     $pluginEntry = $archive.GetEntry("plugin.yml")
     if ($null -eq $pluginEntry) {
         throw "Lobby JAR 缺少 plugin.yml"
@@ -31,4 +35,4 @@ try {
 } finally {
     $archive.Dispose()
 }
-Write-Output "JAR 内容检查通过：未包含 Lib 类，plugin.yml 依赖正确"
+Write-Output "JAR 内容检查通过：未包含 Lib/SnakeYAML 类，plugin.yml 依赖正确"
