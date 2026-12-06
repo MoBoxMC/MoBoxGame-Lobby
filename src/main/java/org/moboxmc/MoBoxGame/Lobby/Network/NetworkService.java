@@ -1,7 +1,7 @@
 package org.moboxmc.MoBoxGame.Lobby.Network;
 
 import org.bukkit.entity.Player;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Protocol.MessageType;
 import org.moboxmc.MoBoxGame.Lib.Protocol.NetworkMessage;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.Payload;
@@ -18,10 +18,12 @@ import java.util.Map;
  * 大厅 -> Proxy 的统一网络消息发送入口。
  */
 public final class NetworkService {
-    private final MoBoxGameLib lib;
+    private final LibApi lib;
+    private final String serverId;
 
-    public NetworkService(MoBoxGameLib lib) {
+    public NetworkService(LibApi lib, String serverId) {
         this.lib = lib;
+        this.serverId = serverId;
     }
 
     public boolean sendQueueJoin(Player player, String gameId, boolean vip) {
@@ -73,7 +75,7 @@ public final class NetworkService {
         if (player == null || !player.isOnline()) {
             return false;
         }
-        NetworkMessage message = NetworkMessage.create(type,lib.getServerId(),"proxy");
+        NetworkMessage message = NetworkMessage.create(type,serverId,"proxy");
         try {
             Map<String,Object> encoded = lib.getPayloadCodec().encode(payload);
             if (encoded == null) {

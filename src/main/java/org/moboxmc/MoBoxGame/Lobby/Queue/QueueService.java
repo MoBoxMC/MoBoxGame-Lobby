@@ -1,7 +1,8 @@
 package org.moboxmc.MoBoxGame.Lobby.Queue;
 
 import org.bukkit.entity.Player;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.PlayerConnectFailedPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.PlayerConnectPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.QueueStatusPayload;
@@ -25,15 +26,17 @@ import java.util.concurrent.ConcurrentHashMap;
  * Proxy 才是队列权威；本服务负责向玩家反馈状态并避免重复点击。
  */
 public final class QueueService {
-    private final MoBoxGameLib lib;
+    private final LibApi lib;
+    private final MessageService messages;
     private final NetworkService network;
     private final PlayerProfileService profileService;
     private final Map<UUID,QueueEntry> entries;
     private volatile LobbyConfig config;
 
-    public QueueService(MoBoxGameLib lib, NetworkService network,
+    public QueueService(LibApi lib, MessageService messages, NetworkService network,
                         PlayerProfileService profileService, LobbyConfig config) {
         this.lib = lib;
+        this.messages = messages;
         this.network = network;
         this.profileService = profileService;
         this.config = config;
@@ -49,13 +52,13 @@ public final class QueueService {
             return false;
         }
         if (game.hasQueuePermission() && !player.hasPermission(game.getQueuePermission())) {
-            player.sendMessage(LobbyText.prefixed(lib,"general.no-permission"));
+            player.sendMessage(LobbyText.prefixed(messages,"general.no-permission"));
             return false;
         }
 
         QueueEntry current = entries.get(player.getUniqueId());
         if (current != null && current.getGameId().equals(game.getGameId())) {
-            player.sendMessage(LobbyText.prefixed(lib,"queue.already-in-queue",game.getGameId()));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.already-in-queue",game.getGameId()));
             return false;
         }
 
@@ -70,19 +73,19 @@ public final class QueueService {
         boolean vip = profile != null && profile.isVipActive();
         boolean sent = network.sendQueueJoin(player,game.getGameId(),vip);
         if (!sent) {
-            player.sendMessage(LobbyText.prefixed(lib,"general.protocol-send-failed"));
+            player.sendMessage(LobbyText.prefixed(messages,"general.protocol-send-failed"));
             return false;
         }
         entries.put(player.getUniqueId(),new QueueEntry(game.getGameId(),"LOCAL_QUEUED"));
         if (oldGame == null) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("game",game.getGameId());
-            player.sendMessage(LobbyText.prefixed(lib,"queue.joined",placeholders));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.joined",placeholders));
         } else {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("old_game",oldGame);
             placeholders.put("game",game.getGameId());
-            player.sendMessage(LobbyText.prefixed(lib,"queue.switched",placeholders));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.switched",placeholders));
         }
         return true;
     }
@@ -94,7 +97,7 @@ public final class QueueService {
         QueueEntry entry = entries.remove(player.getUniqueId());
         if (entry == null) {
             if (notify) {
-                player.sendMessage(LobbyText.prefixed(lib,"queue.not-in-queue"));
+                player.sendMessage(LobbyText.prefixed(messages,"queue.not-in-queue"));
             }
             return false;
         }
@@ -102,7 +105,7 @@ public final class QueueService {
             network.sendQueueLeave(player,entry.getGameId());
         }
         if (notify) {
-            player.sendMessage(LobbyText.prefixed(lib,"queue.left",entry.getGameId()));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.left",entry.getGameId()));
         }
         return true;
     }
@@ -134,8 +137,8 @@ public final class QueueService {
                 placeholders.put("game",payload.getGameId());
                 placeholders.put("state",statusLabel);
                 placeholders.put("position",payload.getPosition() <= 0 ? "--" : String.valueOf(payload.getPosition()));
-                placeholders.put("wait",TimeFormatUtil.formatMillis(lib,payload.getEstimatedWaitMillis()));
-                player.sendMessage(LobbyText.prefixed(lib,"queue.status-update",placeholders));
+                placeholders.put("wait",TimeFormatUtil.formatMillis(messages,payload.getEstimatedWaitMillis()));
+                player.sendMessage(LobbyText.prefixed(messages,"queue.status-update",placeholders));
             }
         }
 
@@ -157,11 +160,11 @@ public final class QueueService {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("room",payload.getRoomId() == null ? "-" : payload.getRoomId());
             placeholders.put("game",entry == null ? "" : entry.getGameId());
-            placeholders.put("reason",payload.getReason() == null ? LobbyText.plain(lib,"general.unknown") : payload.getReason());
+            placeholders.put("reason",payload.getReason() == null ? LobbyText.plain(messages,"general.unknown") : payload.getReason());
             if (payload.isSuccess()) {
-                player.sendMessage(LobbyText.prefixed(lib,"queue.reserved",placeholders));
+                player.sendMessage(LobbyText.prefixed(messages,"queue.reserved",placeholders));
             } else {
-                player.sendMessage(LobbyText.prefixed(lib,"queue.reserve-failed",placeholders));
+                player.sendMessage(LobbyText.prefixed(messages,"queue.reserve-failed",placeholders));
             }
         }
     }
@@ -175,7 +178,7 @@ public final class QueueService {
         if (player != null && player.isOnline()) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("room",payload.getRoomId());
-            player.sendMessage(LobbyText.prefixed(lib,"queue.connected",placeholders));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.connected",placeholders));
         }
         if (entry != null) {
             lib.getPlatform().getLogger().debug("玩家已进入游戏，移除本地排队状态：" + payload.getPlayerUuid());
@@ -191,7 +194,7 @@ public final class QueueService {
         if (player != null && player.isOnline()) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("reason",payload.getReason() == null ? "unknown" : payload.getReason());
-            player.sendMessage(LobbyText.prefixed(lib,"queue.connect-failed",placeholders));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.connect-failed",placeholders));
         }
     }
 
@@ -232,15 +235,15 @@ public final class QueueService {
 
     public String displayStatus(String status) {
         String key = "queue.queue-state." + (status == null ? "UNKNOWN" : status);
-        if (lib.getMessages().contains(key)) {
-            return LobbyText.plain(lib,key);
+        if (messages.contains(key)) {
+            return LobbyText.plain(messages,key);
         }
-        return status == null ? LobbyText.plain(lib,"general.unknown") : status;
+        return status == null ? LobbyText.plain(messages,"general.unknown") : status;
     }
 
     public String displayQueueForItem(Player player) {
         QueueEntry entry = getEntry(player.getUniqueId());
-        return entry == null ? LobbyText.plain(lib,"profile.queue-none") : entry.getGameId();
+        return entry == null ? LobbyText.plain(messages,"profile.queue-none") : entry.getGameId();
     }
 
     public String displayPositionForItem(Player player) {

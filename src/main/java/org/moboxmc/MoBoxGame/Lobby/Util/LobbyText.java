@@ -1,6 +1,6 @@
 package org.moboxmc.MoBoxGame.Lobby.Util;
 
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 
 import java.util.Map;
 
@@ -11,32 +11,32 @@ public final class LobbyText {
     private LobbyText() {
     }
 
-    public static String prefixed(MoBoxGameLib lib, String key, Map<String,?> placeholders) {
-        if (lib == null) {
+    public static String prefixed(MessageService messages, String key, Map<String,?> placeholders) {
+        if (messages == null) {
             return key;
         }
-        return lib.getMessages().prefix() + lib.getMessages().get(key,placeholders);
+        return messages.prefix() + messages.get(key,placeholders);
     }
 
-    public static String prefixed(MoBoxGameLib lib, String key, Object... args) {
-        if (lib == null) {
+    public static String prefixed(MessageService messages, String key, Object... args) {
+        if (messages == null) {
             return key;
         }
-        return lib.getMessages().getWithPrefix(key,args);
+        return messages.getWithPrefix(key,args);
     }
 
-    public static String plain(MoBoxGameLib lib, String key, Map<String,?> placeholders) {
-        if (lib == null) {
+    public static String plain(MessageService messages, String key, Map<String,?> placeholders) {
+        if (messages == null) {
             return key;
         }
-        return lib.getMessages().get(key,placeholders);
+        return messages.get(key,placeholders);
     }
 
-    public static String plain(MoBoxGameLib lib, String key, Object... args) {
-        if (lib == null) {
+    public static String plain(MessageService messages, String key, Object... args) {
+        if (messages == null) {
             return key;
         }
-        return lib.getMessages().get(key,args);
+        return messages.get(key,args);
     }
 
     public static String valueOrEmpty(String value) {

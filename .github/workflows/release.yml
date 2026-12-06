@@ -34,6 +34,10 @@ jobs:
         run: |
           chmod +x mvnw
           ./mvnw -B clean verify
+      - name: Verify JAR contents
+        run: |
+          chmod +x scripts/verify-jar.sh
+          ./scripts/verify-jar.sh
       - name: Create checksums
         run: |
           sha256sum target/MoBoxGame-Lobby-*.jar > SHA256SUMS.txt

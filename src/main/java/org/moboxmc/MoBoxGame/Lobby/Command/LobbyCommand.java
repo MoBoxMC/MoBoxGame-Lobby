@@ -6,7 +6,8 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipProvider;
@@ -32,7 +33,8 @@ import java.util.Map;
  */
 public final class LobbyCommand implements CommandExecutor, TabCompleter {
     private final MoBoxGameLobby plugin;
-    private final MoBoxGameLib lib;
+    private final LibApi lib;
+    private final MessageService messages;
     private final MenuService menuService;
     private final RoomService roomService;
     private final RoomCache roomCache;
@@ -41,12 +43,13 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
     private final PlayerProfileService profileService;
     private volatile LobbyConfig config;
 
-    public LobbyCommand(MoBoxGameLobby plugin, MoBoxGameLib lib, MenuService menuService,
+    public LobbyCommand(MoBoxGameLobby plugin, LibApi lib, MessageService messages, MenuService menuService,
                         RoomService roomService, RoomCache roomCache, QueueService queueService,
                         LobbySessionService sessionService, PlayerProfileService profileService,
                         LobbyConfig config) {
         this.plugin = plugin;
         this.lib = lib;
+        this.messages = messages;
         this.menuService = menuService;
         this.roomService = roomService;
         this.roomCache = roomCache;
@@ -63,7 +66,7 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!sender.hasPermission(LobbyPermissions.ADMIN)) {
-            sender.sendMessage(LobbyText.prefixed(lib,"general.no-permission"));
+            sender.sendMessage(LobbyText.prefixed(messages,"general.no-permission"));
             return true;
         }
         if (args.length == 0 || "help".equalsIgnoreCase(args[0])) {
@@ -73,11 +76,11 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase(Locale.ROOT);
         if ("reload".equals(sub)) {
             if (plugin.reloadLobby()) {
-                sender.sendMessage(LobbyText.prefixed(lib,"general.reload-success"));
+                sender.sendMessage(LobbyText.prefixed(messages,"general.reload-success"));
             } else {
                 Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
                 placeholders.put("reason",plugin.getLastReloadError());
-                sender.sendMessage(LobbyText.prefixed(lib,"general.reload-failed",placeholders));
+                sender.sendMessage(LobbyText.prefixed(messages,"general.reload-failed",placeholders));
             }
             return true;
         }
@@ -92,7 +95,7 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
         if ("rooms".equals(sub)) {
             String gameId = args.length > 1 ? args[1] : null;
             if (gameId != null && config.getGame(gameId) == null) {
-                sender.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",gameId));
+                sender.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
                 return true;
             }
             if (sender instanceof Player) {
@@ -111,13 +114,13 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
         }
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
         placeholders.put("command",label);
-        sender.sendMessage(LobbyText.prefixed(lib,"general.unknown-command",placeholders));
+        sender.sendMessage(LobbyText.prefixed(messages,"general.unknown-command",placeholders));
         return true;
     }
 
     private void showHelp(CommandSender sender) {
-        sender.sendMessage(LobbyText.prefixed(lib,"admin.header"));
-        List<String> help = lib.getMessages().getList("admin.help");
+        sender.sendMessage(LobbyText.prefixed(messages,"admin.header"));
+        List<String> help = messages.getList("admin.help");
         for (String line : help) {
             sender.sendMessage(line);
         }
@@ -125,7 +128,7 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
 
     private void showStatus(CommandSender sender) {
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-        placeholders.put("server",lib.getServerId());
+        placeholders.put("server",config.getServerId());
         placeholders.put("lib_version",lib.getVersion());
         placeholders.put("protocol",String.valueOf(lib.getProtocolVersion()));
         placeholders.put("games",String.valueOf(config.getGames().size()));
@@ -135,13 +138,13 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
         LobbyLevelProvider levelProvider = profileService.getLevelProvider();
         LobbyVipProvider vipProvider = profileService.getVipProvider();
         placeholders.put("level_provider",levelProvider == null
-                ? LobbyText.plain(lib,"admin.provider-missing")
-                : LobbyText.plain(lib,"admin.provider-installed"));
+                ? LobbyText.plain(messages,"admin.provider-missing")
+                : LobbyText.plain(messages,"admin.provider-installed"));
         placeholders.put("vip_provider",vipProvider == null
-                ? LobbyText.plain(lib,"admin.provider-missing")
-                : LobbyText.plain(lib,"admin.provider-installed"));
-        sender.sendMessage(LobbyText.prefixed(lib,"admin.header"));
-        List<String> lines = lib.getMessages().getList("admin.status");
+                ? LobbyText.plain(messages,"admin.provider-missing")
+                : LobbyText.plain(messages,"admin.provider-installed"));
+        sender.sendMessage(LobbyText.prefixed(messages,"admin.header"));
+        List<String> lines = messages.getList("admin.status");
         for (String line : lines) {
             sender.sendMessage(MaterialUtil.format(line,placeholders));
         }
@@ -154,19 +157,19 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
         } else if (sender instanceof Player) {
             target = (Player) sender;
         } else {
-            sender.sendMessage(LobbyText.prefixed(lib,"general.player-only"));
+            sender.sendMessage(LobbyText.prefixed(messages,"general.player-only"));
             return;
         }
         if (target == null || !target.isOnline()) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("player",args.length >= 2 ? args[1] : "");
-            sender.sendMessage(LobbyText.prefixed(lib,"general.player-offline",placeholders));
+            sender.sendMessage(LobbyText.prefixed(messages,"general.player-offline",placeholders));
             return;
         }
         menuService.openMain(target);
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
         placeholders.put("player",target.getName());
-        sender.sendMessage(LobbyText.prefixed(lib,"admin.menu-opened",placeholders));
+        sender.sendMessage(LobbyText.prefixed(messages,"admin.menu-opened",placeholders));
     }
 
     private void clearQueue(CommandSender sender, String playerName) {
@@ -174,15 +177,15 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
         if (target == null || !target.isOnline()) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("player",playerName);
-            sender.sendMessage(LobbyText.prefixed(lib,"general.player-offline",placeholders));
+            sender.sendMessage(LobbyText.prefixed(messages,"general.player-offline",placeholders));
             return;
         }
         queueService.clearLocal(target.getUniqueId());
         sessionService.giveLobbyItems(target);
-        target.sendMessage(LobbyText.prefixed(lib,"queue.admin-cleared"));
+        target.sendMessage(LobbyText.prefixed(messages,"queue.admin-cleared"));
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
         placeholders.put("player",target.getName());
-        sender.sendMessage(LobbyText.prefixed(lib,"admin.local-queue-cleared",placeholders));
+        sender.sendMessage(LobbyText.prefixed(messages,"admin.local-queue-cleared",placeholders));
     }
 
     @Override

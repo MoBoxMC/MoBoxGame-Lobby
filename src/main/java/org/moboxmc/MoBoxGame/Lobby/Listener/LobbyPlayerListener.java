@@ -15,7 +15,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.weather.WeatherChangeEvent;
 import org.bukkit.inventory.ItemStack;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibTask;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
@@ -24,19 +25,23 @@ import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * 大厅玩家状态与保护监听。
  */
 public final class LobbyPlayerListener implements Listener {
-    private final MoBoxGameLib lib;
+    private final LibApi lib;
     private final MenuService menuService;
     private final LobbySessionService sessionService;
     private final PlayerProfileService profileService;
     private final QueueService queueService;
     private final RoomService roomService;
+    private final List<LibTask> pendingTasks;
     private volatile LobbyConfig config;
 
-    public LobbyPlayerListener(MoBoxGameLib lib, MenuService menuService,
+    public LobbyPlayerListener(LibApi lib, MenuService menuService,
                                LobbySessionService sessionService,
                                PlayerProfileService profileService,
                                QueueService queueService,
@@ -48,6 +53,7 @@ public final class LobbyPlayerListener implements Listener {
         this.profileService = profileService;
         this.queueService = queueService;
         this.roomService = roomService;
+        this.pendingTasks = new ArrayList<LibTask>();
         this.config = config;
     }
 
@@ -55,10 +61,34 @@ public final class LobbyPlayerListener implements Listener {
         this.config = newConfig;
     }
 
+    public void cancelTasks() {
+        for (LibTask task : pendingTasks) {
+            if (task != null) {
+                task.cancel();
+            }
+        }
+        pendingTasks.clear();
+    }
+
+    private void schedule(final Runnable runnable, long delayMillis) {
+        final LibTask[] taskHolder = new LibTask[1];
+        taskHolder[0] = lib.getPlatform().getScheduler().runSyncLater(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    runnable.run();
+                } finally {
+                    pendingTasks.remove(taskHolder[0]);
+                }
+            }
+        },delayMillis);
+        pendingTasks.add(taskHolder[0]);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(final PlayerJoinEvent event) {
         final Player player = event.getPlayer();
-        lib.getPlatform().getScheduler().runSyncLater(new Runnable() {
+        schedule(new Runnable() {
             @Override
             public void run() {
                 if (!player.isOnline()) {
@@ -70,7 +100,7 @@ public final class LobbyPlayerListener implements Listener {
                 }
             }
         },150L);
-        lib.getPlatform().getScheduler().runSyncLater(new Runnable() {
+        schedule(new Runnable() {
             @Override
             public void run() {
                 if (!player.isOnline()) {
@@ -92,7 +122,7 @@ public final class LobbyPlayerListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onRespawn(final PlayerRespawnEvent event) {
         final Player player = event.getPlayer();
-        lib.getPlatform().getScheduler().runSyncLater(new Runnable() {
+        schedule(new Runnable() {
             @Override
             public void run() {
                 if (player.isOnline()) {

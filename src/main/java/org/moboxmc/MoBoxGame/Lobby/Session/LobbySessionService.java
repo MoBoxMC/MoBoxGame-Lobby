@@ -6,7 +6,8 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
 import org.moboxmc.MoBoxGame.Lobby.Config.SpawnPoint;
@@ -26,16 +27,18 @@ import java.util.Map;
  * 玩家进入大厅、刷新资料和返回出生点等会话行为。
  */
 public final class LobbySessionService {
-    private final MoBoxGameLib lib;
+    private final LibApi lib;
+    private final MessageService messages;
     private final NetworkService network;
     private final PlayerProfileService profileService;
     private final QueueService queueService;
     private volatile LobbyConfig config;
 
-    public LobbySessionService(MoBoxGameLib lib, NetworkService network,
+    public LobbySessionService(LibApi lib, MessageService messages, NetworkService network,
                                PlayerProfileService profileService, QueueService queueService,
                                LobbyConfig config) {
         this.lib = lib;
+        this.messages = messages;
         this.network = network;
         this.profileService = profileService;
         this.queueService = queueService;
@@ -104,7 +107,7 @@ public final class LobbySessionService {
         }
         boolean teleported = teleportToSpawn(player,true);
         if (teleported) {
-            player.sendMessage(LobbyText.prefixed(lib,"lobby.returned"));
+            player.sendMessage(LobbyText.prefixed(messages,"lobby.returned"));
             if (config.isGiveItemsOnJoin()) {
                 giveLobbyItems(player);
             }
@@ -116,14 +119,14 @@ public final class LobbySessionService {
         SpawnPoint spawn = config.getSpawn();
         if (spawn == null || !spawn.isConfigured()) {
             if (notifyMissing) {
-                player.sendMessage(LobbyText.prefixed(lib,"lobby.spawn-missing"));
+                player.sendMessage(LobbyText.prefixed(messages,"lobby.spawn-missing"));
             }
             return false;
         }
         World world = Bukkit.getWorld(spawn.getWorld());
         if (world == null) {
             if (notifyMissing) {
-                player.sendMessage(LobbyText.prefixed(lib,"lobby.spawn-missing"));
+                player.sendMessage(LobbyText.prefixed(messages,"lobby.spawn-missing"));
             }
             return false;
         }
@@ -137,7 +140,7 @@ public final class LobbySessionService {
         Map<String,Object> placeholders = profilePlaceholders(player);
         QueueEntry entry = queueService.getEntry(player.getUniqueId());
         if (entry == null) {
-            placeholders.put("queue",LobbyText.plain(lib,"profile.queue-none"));
+            placeholders.put("queue",LobbyText.plain(messages,"profile.queue-none"));
             placeholders.put("game","-");
             placeholders.put("queue_status","-");
             placeholders.put("queue_position","--");
@@ -155,7 +158,7 @@ public final class LobbySessionService {
         LobbyProfile profile = profileService.refresh(player);
         LobbyConfig snapshot = this.config;
         placeholders.put("player",player == null ? "" : player.getName());
-        placeholders.put("server_id",lib.getServerId());
+        placeholders.put("server_id",config.getServerId());
         if (profile == null || !profile.isLevelAvailable()) {
             placeholders.put("points",snapshot.getLevelUnavailableLabel());
             placeholders.put("level",snapshot.getLevelUnavailableLabel());
@@ -166,11 +169,11 @@ public final class LobbySessionService {
         if (profile != null && profile.isVipActive()) {
             String label = profile.getVipLabel();
             if (label == null || label.trim().isEmpty()) {
-                label = LobbyText.plain(lib,"profile.vip");
+                label = LobbyText.plain(messages,"profile.vip");
             }
             placeholders.put("vip",label);
         } else {
-            placeholders.put("vip",LobbyText.plain(lib,"profile.no-vip"));
+            placeholders.put("vip",LobbyText.plain(messages,"profile.no-vip"));
         }
         return placeholders;
     }

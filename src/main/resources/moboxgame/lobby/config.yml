@@ -17,16 +17,6 @@ debug: false
 #例如 lobby-01、lobby-02；修改后需要重启插件
 server-id: "lobby-01"
 
-#跨服消息协议
-#必须与 MoBoxGame-Lib 及 Proxy 保持一致
-protocol:
-  #协议版本，当前固定为 1
-  version: 1
-
-  #统一插件消息通道
-  #修改后需要重启相关插件
-  channel: "moboxgame:network"
-
 #消息文件
 messages:
   #消息文件名，相对于插件数据目录

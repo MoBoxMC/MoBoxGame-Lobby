@@ -1,6 +1,7 @@
 package org.moboxmc.MoBoxGame.Lobby.Network;
 
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.bukkit.plugin.Plugin;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Protocol.MessageHandler;
 import org.moboxmc.MoBoxGame.Lib.Protocol.MessageType;
 import org.moboxmc.MoBoxGame.Lib.Protocol.NetworkMessage;
@@ -26,14 +27,16 @@ import java.util.UUID;
  * 消息分发在 Lib 的异步线程执行，所有 Bukkit 玩家操作都切回主线程。
  */
 public final class LobbyMessageHandler implements MessageHandler {
-    private final MoBoxGameLib lib;
+    private final Plugin plugin;
+    private final LibApi lib;
     private final QueueService queueService;
     private final RoomCache roomCache;
     private final MenuService menuService;
     private final LobbySessionService sessionService;
 
-    public LobbyMessageHandler(MoBoxGameLib lib, QueueService queueService, RoomCache roomCache,
+    public LobbyMessageHandler(Plugin plugin, LibApi lib, QueueService queueService, RoomCache roomCache,
                                MenuService menuService, LobbySessionService sessionService) {
+        this.plugin = plugin;
         this.lib = lib;
         this.queueService = queueService;
         this.roomCache = roomCache;
@@ -44,6 +47,11 @@ public final class LobbyMessageHandler implements MessageHandler {
     @Override
     public void handle(NetworkMessage message) {
         if (message == null || message.getType() == null) {
+            return;
+        }
+        if (!"proxy".equals(message.getSource())) {
+            lib.getPlatform().getLogger().warn("大厅忽略非代理来源消息："
+                    + message.getSource() + " / " + message.getType());
             return;
         }
         if (message.getType() == MessageType.QUEUE_STATUS) {
@@ -170,7 +178,17 @@ public final class LobbyMessageHandler implements MessageHandler {
         }
     }
 
-    private void runSync(Runnable runnable) {
-        lib.getPlatform().getScheduler().runSync(runnable);
+    private void runSync(final Runnable runnable) {
+        if (plugin == null || !plugin.isEnabled()) {
+            return;
+        }
+        lib.getPlatform().getScheduler().runSync(new Runnable() {
+            @Override
+            public void run() {
+                if (plugin.isEnabled()) {
+                    runnable.run();
+                }
+            }
+        });
     }
 }

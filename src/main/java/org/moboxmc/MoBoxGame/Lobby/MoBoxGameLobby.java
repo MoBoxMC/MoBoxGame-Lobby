@@ -6,16 +6,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibTask;
 import org.moboxmc.MoBoxGame.Lib.Protocol.MessageBus;
-import org.moboxmc.MoBoxGame.Lib.Protocol.MessageSourceValidator;
 import org.moboxmc.MoBoxGame.Lib.Protocol.MessageType;
-import org.moboxmc.MoBoxGame.Lib.Protocol.NetworkMessage;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload;
-import org.moboxmc.MoBoxGame.Lib.Protocol.RawMessage;
-import org.moboxmc.MoBoxGame.Lib.Spigot.SpigotPlatformAdapter;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyApi;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipProvider;
@@ -28,6 +24,7 @@ import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Listener.LobbyPlayerListener;
 import org.moboxmc.MoBoxGame.Lobby.Listener.MenuListener;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
+import org.moboxmc.MoBoxGame.Lobby.Message.LobbyMessageService;
 import org.moboxmc.MoBoxGame.Lobby.Network.LobbyMessageHandler;
 import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
 import org.moboxmc.MoBoxGame.Lobby.Profile.LobbyProfile;
@@ -49,8 +46,8 @@ import java.util.logging.Level;
  */
 public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private YamlConfigService configService;
-    private SpigotPlatformAdapter platform;
-    private MoBoxGameLib lib;
+    private LibApi lib;
+    private LobbyMessageService messages;
     private volatile LobbyConfig lobbyConfig;
 
     private RoomCache roomCache;
@@ -83,27 +80,29 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
                     "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
             LobbyConfig loadedConfig = new LobbyConfig();
             loadedConfig.reload(configService.getConfig());
-            platform = new SpigotPlatformAdapter(this,loadedConfig.getServerId());
-            lib = new MoBoxGameLib(platform,configService);
+            lib = Bukkit.getServicesManager().load(LibApi.class);
+            if (lib == null || !lib.isStarted()) {
+                throw new IllegalStateException("MoBoxGame-Lib 共享插件未加载或未完成启动");
+            }
+            messages = new LobbyMessageService(configService);
             this.lobbyConfig = loadedConfig;
 
             roomCache = new RoomCache();
             profileService = new PlayerProfileService(this,lib,loadedConfig);
-            networkService = new NetworkService(lib);
-            queueService = new QueueService(lib,networkService,profileService,loadedConfig);
-            roomService = new RoomService(lib,networkService,roomCache,queueService,loadedConfig);
-            sessionService = new LobbySessionService(lib,networkService,profileService,queueService,loadedConfig);
-            menuService = new MenuService(lib,networkService,roomCache,roomService,queueService,
+            networkService = new NetworkService(lib,loadedConfig.getServerId());
+            queueService = new QueueService(lib,messages,networkService,profileService,loadedConfig);
+            roomService = new RoomService(messages,networkService,roomCache,queueService,loadedConfig);
+            sessionService = new LobbySessionService(lib,messages,networkService,profileService,queueService,loadedConfig);
+            menuService = new MenuService(lib,messages,networkService,roomCache,roomService,queueService,
                     sessionService,loadedConfig);
-            messageHandler = new LobbyMessageHandler(lib,queueService,roomCache,menuService,sessionService);
+            messageHandler = new LobbyMessageHandler(this,lib,queueService,roomCache,menuService,sessionService);
 
             registerProtocol();
             registerListeners();
             registerCommands();
             restartRoomRefreshTask();
-            lib.start();
             registerApi();
-            logInfo("MoBoxGame-Lobby 已启用，服务器 ID：" + lib.getServerId()
+            logInfo("MoBoxGame-Lobby 已启用，服务器 ID：" + loadedConfig.getServerId()
                     + "，游戏入口：" + loadedConfig.getGames().size());
         } catch (Exception e) {
             logError("MoBoxGame-Lobby 启用失败",e);
@@ -124,28 +123,17 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             getServer().getServicesManager().unregister(LobbyApi.class,this);
             lobbyApiRegistered = false;
         }
-        if (lib != null) {
-            lib.stop();
+        if (playerListener != null) {
+            playerListener.cancelTasks();
         }
-        if (platform != null) {
-            platform.getScheduler().cancelAll();
+        if (lib != null && messageHandler != null) {
+            lib.getMessageBus().unregister(messageHandler);
         }
         logInfo("MoBoxGame-Lobby 已停用");
     }
 
     private void registerProtocol() {
         MessageBus bus = lib.getMessageBus();
-        bus.setSourceValidator(new MessageSourceValidator() {
-            @Override
-            public boolean isAllowed(NetworkMessage message, RawMessage rawMessage) {
-                if (message == null || rawMessage == null) {
-                    return false;
-                }
-                // Spigot 只能从代理连接接收插件消息，Spigot 适配器会把来源标记为 proxy。
-                return "proxy".equals(rawMessage.getSenderId())
-                        && "proxy".equals(message.getSource());
-            }
-        });
         bus.register(MessageType.QUEUE_STATUS,messageHandler);
         bus.register(MessageType.ROOM_LIST_SNAPSHOT,messageHandler);
         bus.register(MessageType.ROOM_RESERVE_RESULT,messageHandler);
@@ -164,12 +152,12 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
 
     private void registerCommands() {
         LobbyConfig snapshot = this.lobbyConfig;
-        lobbyCommand = new LobbyCommand(this,lib,menuService,roomService,roomCache,queueService,
+        lobbyCommand = new LobbyCommand(this,lib,messages,menuService,roomService,roomCache,queueService,
                 sessionService,profileService,snapshot);
-        queueCommand = new QueueCommand(lib,queueService,sessionService,snapshot);
-        roomsCommand = new RoomsCommand(lib,roomService,snapshot);
-        spectateCommand = new SpectateCommand(lib,menuService,networkService,roomCache,roomService,snapshot);
-        spawnCommand = new SpawnCommand(lib,sessionService);
+        queueCommand = new QueueCommand(messages,queueService,sessionService,snapshot);
+        roomsCommand = new RoomsCommand(messages,roomService,snapshot);
+        spectateCommand = new SpectateCommand(messages,menuService,networkService,roomCache,roomService,snapshot);
+        spawnCommand = new SpawnCommand(messages,sessionService);
 
         setExecutor("lobby",lobbyCommand);
         setExecutor("queue",queueCommand);
@@ -218,9 +206,10 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     public boolean reloadLobby() {
         lastReloadError = "";
         try {
-            lib.reload();
+            configService.reload();
+            messages.refresh();
             LobbyConfig newConfig = new LobbyConfig();
-            newConfig.reload(lib.getConfig());
+            newConfig.reload(configService.getConfig());
             this.lobbyConfig = newConfig;
             profileService.reload(newConfig);
             queueService.reload(newConfig);
@@ -340,8 +329,12 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         return lobbyConfig;
     }
 
-    public MoBoxGameLib getLib() {
+    public LibApi getLib() {
         return lib;
+    }
+
+    public LobbyMessageService getMessages() {
+        return messages;
     }
 
     public PlayerProfileService getProfileService() {

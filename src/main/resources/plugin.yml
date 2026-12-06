@@ -3,6 +3,7 @@ version: 0.1.0-SNAPSHOT
 main: org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby
 description: MoBoxGame Spigot 1.8.8 大厅交互插件
 author: MoBoxMC
+depend: [MoBoxGame-Lib]
 softdepend: [MoBoxGame-VIP, MoBoxGame-Level]
 
 commands:

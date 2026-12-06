@@ -3,7 +3,7 @@ package org.moboxmc.MoBoxGame.Lobby.Room;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
@@ -21,15 +21,15 @@ import java.util.Map;
  * 房间缓存查询、刷新与聊天栏展示服务。
  */
 public final class RoomService {
-    private final MoBoxGameLib lib;
+    private final MessageService messages;
     private final NetworkService network;
     private final RoomCache roomCache;
     private final QueueService queueService;
     private volatile LobbyConfig config;
 
-    public RoomService(MoBoxGameLib lib, NetworkService network, RoomCache roomCache,
+    public RoomService(MessageService messages, NetworkService network, RoomCache roomCache,
                        QueueService queueService, LobbyConfig config) {
-        this.lib = lib;
+        this.messages = messages;
         this.network = network;
         this.roomCache = roomCache;
         this.queueService = queueService;
@@ -66,7 +66,7 @@ public final class RoomService {
             return;
         }
         if (gameId == null || gameId.trim().isEmpty()) {
-            sender.sendMessage(LobbyText.prefixed(lib,"rooms.header-all"));
+            sender.sendMessage(LobbyText.prefixed(messages,"rooms.header-all"));
             List<GameDefinition> games = config.getGames();
             for (int i = 0; i < games.size(); i++) {
                 GameDefinition game = games.get(i);
@@ -78,34 +78,34 @@ public final class RoomService {
                 placeholders.put("joinable",String.valueOf(joinable));
                 placeholders.put("total",String.valueOf(total));
                 placeholders.put("queue",String.valueOf(queueService.getQueueCount(game.getGameId())));
-                sender.sendMessage(LobbyText.plain(lib,"rooms.summary-line",placeholders));
+                sender.sendMessage(LobbyText.plain(messages,"rooms.summary-line",placeholders));
             }
             return;
         }
 
         GameDefinition game = config.getGame(gameId);
         if (game == null) {
-            sender.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",gameId));
+            sender.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
             return;
         }
         List<RoomSummary> rooms = roomCache.getRooms(gameId);
         Map<String,Object> header = new LinkedHashMap<String,Object>();
         header.put("game",gameId);
-        sender.sendMessage(LobbyText.prefixed(lib,"rooms.header-game",header));
+        sender.sendMessage(LobbyText.prefixed(messages,"rooms.header-game",header));
         if (rooms.isEmpty()) {
-            sender.sendMessage(LobbyText.prefixed(lib,"rooms.empty"));
+            sender.sendMessage(LobbyText.prefixed(messages,"rooms.empty"));
             return;
         }
         int max = Math.min(rooms.size(),config.getRoomMaxDisplay());
         for (int i = 0; i < max; i++) {
             RoomSummary room = rooms.get(i);
             Map<String,Object> placeholders = roomPlaceholders(room,game);
-            sender.sendMessage(LobbyText.plain(lib,"rooms.room-line",placeholders));
+            sender.sendMessage(LobbyText.plain(messages,"rooms.room-line",placeholders));
         }
         if (rooms.size() > max) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("remaining",String.valueOf(rooms.size() - max));
-            sender.sendMessage(LobbyText.prefixed(lib,"rooms.more",placeholders));
+            sender.sendMessage(LobbyText.prefixed(messages,"rooms.more",placeholders));
         }
     }
 
@@ -133,8 +133,8 @@ public final class RoomService {
 
     public String stateLabel(String state) {
         String key = "room-state." + (state == null ? "OFFLINE" : state);
-        if (lib.getMessages().contains(key)) {
-            return LobbyText.plain(lib,key);
+        if (messages.contains(key)) {
+            return LobbyText.plain(messages,key);
         }
         return state == null ? "未知" : state;
     }
@@ -153,7 +153,7 @@ public final class RoomService {
     }
 
     private String joinableLabel(boolean joinable) {
-        return LobbyText.plain(lib,joinable ? "rooms.yes" : "rooms.no");
+        return LobbyText.plain(messages,joinable ? "rooms.yes" : "rooms.no");
     }
 
     public List<RoomSummary> sortedRooms(String gameId) {

@@ -12,4 +12,9 @@ if errorlevel 1 (
     echo Build failed.
     exit /b 1
 )
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\verify-jar.ps1"
+if errorlevel 1 (
+    echo JAR content check failed.
+    exit /b 1
+)
 echo Build completed.

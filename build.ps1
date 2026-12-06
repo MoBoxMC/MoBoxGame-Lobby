@@ -42,6 +42,11 @@ try {
         Write-Host "构建失败，退出码：$LASTEXITCODE"
         exit $LASTEXITCODE
     }
+    & (Join-Path $root "scripts\verify-jar.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "JAR 内容检查失败，退出码：$LASTEXITCODE"
+        exit $LASTEXITCODE
+    }
     Write-Host "构建完成。"
 } finally {
     Pop-Location

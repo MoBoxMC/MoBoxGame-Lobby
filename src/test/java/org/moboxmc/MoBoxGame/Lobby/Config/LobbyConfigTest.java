@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -25,7 +26,6 @@ public class LobbyConfigTest {
         config.reload(service.getConfig());
 
         assertEquals("lobby-01",config.getServerId());
-        assertEquals(1,config.getProtocolVersion());
         assertEquals(3,config.getGames().size());
         assertNotNull(config.getGame("bedwars"));
         assertEquals(15,config.getGame("bedwars").getMenuItem().getSlot());
@@ -58,6 +58,9 @@ public class LobbyConfigTest {
         assertNotNull(input);
         Map<?,?> descriptor = (Map<?,?>) new Yaml().load(input);
         assertEquals("org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby",descriptor.get("main"));
+        List<?> dependencies = (List<?>) descriptor.get("depend");
+        assertNotNull(dependencies);
+        assertTrue(dependencies.contains("MoBoxGame-Lib"));
         Map<?,?> commands = (Map<?,?>) descriptor.get("commands");
         assertNotNull(commands);
         assertTrue(commands.containsKey("lobby"));

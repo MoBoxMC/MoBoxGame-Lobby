@@ -5,7 +5,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
@@ -25,14 +25,14 @@ import java.util.Map;
  * /queue 玩家指令。
  */
 public final class QueueCommand implements CommandExecutor, TabCompleter {
-    private final MoBoxGameLib lib;
+    private final MessageService messages;
     private final QueueService queueService;
     private final LobbySessionService sessionService;
     private volatile LobbyConfig config;
 
-    public QueueCommand(MoBoxGameLib lib, QueueService queueService,
+    public QueueCommand(MessageService messages, QueueService queueService,
                         LobbySessionService sessionService, LobbyConfig config) {
-        this.lib = lib;
+        this.messages = messages;
         this.queueService = queueService;
         this.sessionService = sessionService;
         this.config = config;
@@ -45,12 +45,12 @@ public final class QueueCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player)) {
-            sender.sendMessage(LobbyText.prefixed(lib,"general.player-only"));
+            sender.sendMessage(LobbyText.prefixed(messages,"general.player-only"));
             return true;
         }
         Player player = (Player) sender;
         if (!player.hasPermission(LobbyPermissions.USE)) {
-            player.sendMessage(LobbyText.prefixed(lib,"general.no-permission"));
+            player.sendMessage(LobbyText.prefixed(messages,"general.no-permission"));
             return true;
         }
         if (args.length == 0 || "status".equalsIgnoreCase(args[0])) {
@@ -63,13 +63,13 @@ public final class QueueCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         if ("help".equalsIgnoreCase(args[0])) {
-            for (String line : lib.getMessages().getList("queue.help")) {
+            for (String line : messages.getList("queue.help")) {
                 player.sendMessage(line);
             }
             return true;
         }
         if ("join".equalsIgnoreCase(args[0]) && args.length < 2) {
-            for (String line : lib.getMessages().getList("queue.help")) {
+            for (String line : messages.getList("queue.help")) {
                 player.sendMessage(line);
             }
             return true;
@@ -77,7 +77,7 @@ public final class QueueCommand implements CommandExecutor, TabCompleter {
         String gameId = "join".equalsIgnoreCase(args[0]) ? args[1] : args[0];
         GameDefinition game = config.getGame(gameId);
         if (game == null) {
-            player.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",gameId));
+            player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
             return true;
         }
         if (queueService.join(player,game)) {
@@ -89,15 +89,15 @@ public final class QueueCommand implements CommandExecutor, TabCompleter {
     private void showStatus(Player player) {
         QueueEntry entry = queueService.getEntry(player.getUniqueId());
         if (entry == null) {
-            player.sendMessage(LobbyText.prefixed(lib,"queue.not-in-queue"));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.not-in-queue"));
             return;
         }
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
         placeholders.put("game",entry.getGameId());
         placeholders.put("state",queueService.displayStatus(entry.getStatus()));
         placeholders.put("position",entry.getPosition() <= 0 ? "--" : String.valueOf(entry.getPosition()));
-        placeholders.put("wait",TimeFormatUtil.formatMillis(lib,entry.getEstimatedWaitMillis()));
-        player.sendMessage(LobbyText.prefixed(lib,"queue.status",placeholders));
+        placeholders.put("wait",TimeFormatUtil.formatMillis(messages,entry.getEstimatedWaitMillis()));
+        player.sendMessage(LobbyText.prefixed(messages,"queue.status",placeholders));
     }
 
     @Override

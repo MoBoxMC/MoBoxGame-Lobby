@@ -7,7 +7,8 @@ MoBoxGame Spigot 1.8.8 大厅交互插件。
 - 游戏选择菜单、房间列表菜单、观战入口菜单。
 - 可配置大厅基础物品：游戏菜单、玩家资料、离开队列、观战、返回大厅。
 - `/queue <游戏ID>`、`/queue leave`、`/queue status`。
-- 通过 `MoBoxGame-Lib` 的 `moboxgame:network` 向 Proxy 发送队列、房间列表和返回大厅请求。
+- 通过共享 `MoBoxGame-Lib` 插件的 `LibApi` 与 `moboxgame:network` 向 Proxy 发送队列、房间列表和返回大厅请求。
+- 运行时通过 Bukkit ServicesManager 获取 `LibApi`，不创建 Lib 实例，也不停止共享 Lib。
 - 接收并展示 Proxy 同步的房间快照、排队状态、预约结果和传送结果。
 - 公共 `LobbyApi` 注册到 Bukkit ServicesManager，并提供 `LobbyApiProvider`。
 - 显示玩家积分、等级、VIP；Level/VIP 均提供可选 Provider 接口。
@@ -50,6 +51,8 @@ MoBoxGame Spigot 1.8.8 大厅交互插件。
 
 旧配置的 `configVersion` 与 `server.id` 会作为迁移兼容读取，建议改回新键。
 
+跨服协议版本和 `moboxgame:network` 通道由共享 `MoBoxGame-Lib` 的配置管理，Lobby 不再重复配置。
+
 ## 可选 Provider
 
 `MoBoxGame-Level` 已通过 Bukkit `ServicesManager` 获取 `Level.API.MoBoxGameLevelApi` 并反射适配，不直接强转主类；也可以自行实现 `LobbyLevelProvider` 并通过 `ServicesManager` 注册。
@@ -84,7 +87,15 @@ D:\CodeX\Projects\MoBoxGames\.m2repo
 target/MoBoxGame-Lobby-0.1.0-SNAPSHOT.jar
 ```
 
-插件 JAR 已打入 `MoBoxGame-Lib-Core` 与 `MoBoxGame-Lib-Spigot`，不打包 Spigot、Gson 和 SnakeYAML。
+插件 JAR 不再打入 `org/moboxmc/MoBoxGame/Lib/**`。部署时必须同时安装共享 `MoBoxGame-Lib` Spigot 插件，Lobby 通过 ServicesManager 消费 `LibApi`。
+
+```text
+plugins/
+├─ MoBoxGame-Lib-0.1.0-SNAPSHOT.jar
+└─ MoBoxGame-Lobby-0.1.0-SNAPSHOT.jar
+```
+
+Lobby 的 `config.yml` 与 `messages.yml` 仍由本插件独立加载；共享 Lib 的配置和消息不会替代 Lobby 本地文件。
 
 ## 公共 API
 
@@ -110,5 +121,6 @@ LobbyApi api = LobbyApiProvider.get();
 ## GitHub Actions 自动构建
 
 - push / pull request：自动执行 Maven 构建和测试。
-- 推送 * 标签：自动构建并创建 GitHub Release，附加 JAR 和 SHA256SUMS.txt。
+- 推送 `v*` 标签：自动构建并创建 GitHub Release，附加 JAR 和 SHA256SUMS.txt。
+- 构建流程会检查 JAR 不包含 Lib 类，并确认 `plugin.yml` 声明 `MoBoxGame-Lib` 依赖。
 

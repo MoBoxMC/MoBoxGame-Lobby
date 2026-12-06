@@ -20,8 +20,6 @@ public final class LobbyConfig {
     private int configVersion;
     private boolean debug;
     private String serverId;
-    private int protocolVersion;
-    private String protocolChannel;
     private String messagesFile;
 
     private SpawnPoint spawn;
@@ -83,12 +81,7 @@ public final class LobbyConfig {
         this.debug = config.getBoolean("debug",false);
         this.serverId = normalizeServerId(config.getString("server-id",
                 config.getString("server.id","lobby-01")));
-        this.protocolVersion = config.getInt("protocol.version",1);
-        this.protocolChannel = trim(config.getString("protocol.channel","moboxgame:network"));
         this.messagesFile = trim(config.getString("messages.file","messages.yml"));
-        if (this.protocolChannel.isEmpty()) {
-            this.protocolChannel = "moboxgame:network";
-        }
         if (this.messagesFile.isEmpty()) {
             this.messagesFile = "messages.yml";
         }
@@ -278,14 +271,6 @@ public final class LobbyConfig {
 
     public String getServerId() {
         return serverId;
-    }
-
-    public int getProtocolVersion() {
-        return protocolVersion;
-    }
-
-    public String getProtocolChannel() {
-        return protocolChannel;
     }
 
     public String getMessagesFile() {

@@ -5,7 +5,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
@@ -25,16 +25,16 @@ import java.util.Map;
  * /spectate 观战入口指令。
  */
 public final class SpectateCommand implements CommandExecutor, TabCompleter {
-    private final MoBoxGameLib lib;
+    private final MessageService messages;
     private final MenuService menuService;
     private final NetworkService network;
     private final RoomCache roomCache;
     private final RoomService roomService;
     private volatile LobbyConfig config;
 
-    public SpectateCommand(MoBoxGameLib lib, MenuService menuService, NetworkService network,
+    public SpectateCommand(MessageService messages, MenuService menuService, NetworkService network,
                            RoomCache roomCache, RoomService roomService, LobbyConfig config) {
-        this.lib = lib;
+        this.messages = messages;
         this.menuService = menuService;
         this.network = network;
         this.roomCache = roomCache;
@@ -49,12 +49,12 @@ public final class SpectateCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player)) {
-            sender.sendMessage(LobbyText.prefixed(lib,"general.player-only"));
+            sender.sendMessage(LobbyText.prefixed(messages,"general.player-only"));
             return true;
         }
         Player player = (Player) sender;
         if (!player.hasPermission(LobbyPermissions.SPECTATE)) {
-            player.sendMessage(LobbyText.prefixed(lib,"spectate.no-permission"));
+            player.sendMessage(LobbyText.prefixed(messages,"spectate.no-permission"));
             return true;
         }
         if (args.length == 0) {
@@ -64,7 +64,7 @@ public final class SpectateCommand implements CommandExecutor, TabCompleter {
         String gameId = args[0];
         GameDefinition game = config.getGame(gameId);
         if (game == null) {
-            player.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",gameId));
+            player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
             return true;
         }
         if (args.length == 1) {
@@ -75,18 +75,18 @@ public final class SpectateCommand implements CommandExecutor, TabCompleter {
         RoomSummary room = roomCache.findRoom(gameId,roomId);
         if (room == null) {
             roomService.request(player,gameId);
-            player.sendMessage(LobbyText.prefixed(lib,"spectate.unknown-room",roomId));
+            player.sendMessage(LobbyText.prefixed(messages,"spectate.unknown-room",roomId));
             return true;
         }
         boolean sent = network.sendSpectateRequest(player,gameId,roomId);
         if (!sent) {
-            player.sendMessage(LobbyText.prefixed(lib,"general.protocol-send-failed"));
+            player.sendMessage(LobbyText.prefixed(messages,"general.protocol-send-failed"));
             return true;
         }
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
         placeholders.put("game",gameId);
         placeholders.put("room",roomId);
-        player.sendMessage(LobbyText.prefixed(lib,"spectate.request-sent",placeholders));
+        player.sendMessage(LobbyText.prefixed(messages,"spectate.request-sent",placeholders));
         return true;
     }
 

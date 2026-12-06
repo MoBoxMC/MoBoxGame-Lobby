@@ -7,7 +7,8 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.moboxmc.MoBoxGame.Lib.Message.ColorCode;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
+import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
@@ -31,7 +32,8 @@ import java.util.Map;
  * 大厅菜单绘制与点击路由。
  */
 public final class MenuService {
-    private final MoBoxGameLib lib;
+    private final LibApi lib;
+    private final MessageService messages;
     private final NetworkService network;
     private final RoomCache roomCache;
     private final RoomService roomService;
@@ -40,10 +42,11 @@ public final class MenuService {
     private volatile LobbyConfig config;
     private volatile long lastOpenMenuRefreshAt;
 
-    public MenuService(MoBoxGameLib lib, NetworkService network, RoomCache roomCache,
+    public MenuService(LibApi lib, MessageService messages, NetworkService network, RoomCache roomCache,
                        RoomService roomService, QueueService queueService,
                        LobbySessionService sessionService, LobbyConfig config) {
         this.lib = lib;
+        this.messages = messages;
         this.network = network;
         this.roomCache = roomCache;
         this.roomService = roomService;
@@ -64,7 +67,7 @@ public final class MenuService {
         LobbyConfig snapshot = this.config;
         LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.MAIN,null);
         Inventory inventory = Bukkit.createInventory(holder,snapshot.getMainMenuSize(),
-                ColorCode.translate(LobbyText.plain(lib,"menu.title-main")));
+                ColorCode.translate(LobbyText.plain(messages,"menu.title-main")));
         holder.setInventory(inventory);
         fill(inventory,snapshot);
 
@@ -99,7 +102,7 @@ public final class MenuService {
         }
         GameDefinition game = config.getGame(gameId);
         if (game == null) {
-            player.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",gameId));
+            player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
             return;
         }
         if (requestSnapshot) {
@@ -110,7 +113,7 @@ public final class MenuService {
         Map<String,Object> titlePlaceholders = new LinkedHashMap<String,Object>();
         titlePlaceholders.put("game",game.getMenuItem().getDisplayName());
         Inventory inventory = Bukkit.createInventory(holder,snapshot.getRoomMenuSize(),
-                ColorCode.translate(LobbyText.plain(lib,"menu.title-rooms",titlePlaceholders)));
+                ColorCode.translate(LobbyText.plain(messages,"menu.title-rooms",titlePlaceholders)));
         holder.setInventory(inventory);
         fill(inventory,snapshot);
 
@@ -129,17 +132,17 @@ public final class MenuService {
             return;
         }
         if (!player.hasPermission(LobbyPermissions.SPECTATE)) {
-            player.sendMessage(LobbyText.prefixed(lib,"spectate.no-permission"));
+            player.sendMessage(LobbyText.prefixed(messages,"spectate.no-permission"));
             return;
         }
         if (gameId != null) {
             GameDefinition game = config.getGame(gameId);
             if (game == null) {
-                player.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",gameId));
+                player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
                 return;
             }
             if (!game.isSpectateEnabled()) {
-                player.sendMessage(LobbyText.prefixed(lib,"spectate.no-spectate-room"));
+                player.sendMessage(LobbyText.prefixed(messages,"spectate.no-spectate-room"));
                 return;
             }
             if (requestSnapshot) {
@@ -156,7 +159,7 @@ public final class MenuService {
         GameDefinition game = gameId == null ? null : snapshot.getGame(gameId);
         titlePlaceholders.put("game",game == null ? "" : game.getMenuItem().getDisplayName());
         Inventory inventory = Bukkit.createInventory(holder,snapshot.getSpectatorMenuSize(),
-                ColorCode.translate(LobbyText.plain(lib,titleKey,titlePlaceholders)));
+                ColorCode.translate(LobbyText.plain(messages,titleKey,titlePlaceholders)));
         holder.setInventory(inventory);
         fill(inventory,snapshot);
 
@@ -243,37 +246,37 @@ public final class MenuService {
     private void handleRoomClick(Player player, String roomId, ClickType clickType) {
         RoomSummary room = findRoom(roomId);
         if (room == null) {
-            player.sendMessage(LobbyText.prefixed(lib,"rooms.room-not-found",roomId));
+            player.sendMessage(LobbyText.prefixed(messages,"rooms.room-not-found",roomId));
             return;
         }
         GameDefinition game = config.getGame(room.getGameId());
         if (game == null) {
-            player.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",room.getGameId()));
+            player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",room.getGameId()));
             return;
         }
         if (isRightClick(clickType)) {
             if (!game.isSpectateEnabled()) {
-                player.sendMessage(LobbyText.prefixed(lib,"spectate.no-spectate-room"));
+                player.sendMessage(LobbyText.prefixed(messages,"spectate.no-spectate-room"));
                 return;
             }
             if (!player.hasPermission(LobbyPermissions.SPECTATE)) {
-                player.sendMessage(LobbyText.prefixed(lib,"spectate.no-permission"));
+                player.sendMessage(LobbyText.prefixed(messages,"spectate.no-permission"));
                 return;
             }
             boolean sent = network.sendSpectateRequest(player,room.getGameId(),room.getRoomId());
             if (!sent) {
-                player.sendMessage(LobbyText.prefixed(lib,"general.protocol-send-failed"));
+                player.sendMessage(LobbyText.prefixed(messages,"general.protocol-send-failed"));
                 return;
             }
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("game",room.getGameId());
             placeholders.put("room",room.getRoomId());
-            player.sendMessage(LobbyText.prefixed(lib,"spectate.request-sent",placeholders));
+            player.sendMessage(LobbyText.prefixed(messages,"spectate.request-sent",placeholders));
             player.closeInventory();
             return;
         }
         if (!room.isJoinable()) {
-            player.sendMessage(LobbyText.prefixed(lib,"rooms.room-not-joinable"));
+            player.sendMessage(LobbyText.prefixed(messages,"rooms.room-not-joinable"));
             return;
         }
         if (queueService.join(player,game)) {
@@ -367,8 +370,8 @@ public final class MenuService {
                               GameDefinition game, LobbyConfig snapshot) {
         if (rooms.isEmpty()) {
             int center = inventory.getSize() / 2;
-            String name = LobbyText.plain(lib,"menu.no-rooms-name");
-            List<String> lore = lib.getMessages().getList("menu.no-rooms-lore");
+            String name = LobbyText.plain(messages,"menu.no-rooms-name");
+            List<String> lore = messages.getList("menu.no-rooms-lore");
             inventory.setItem(center,MaterialUtil.createItem(snapshot.getRoomItem(),name,lore,new LinkedHashMap<String,Object>()));
             return;
         }
@@ -382,8 +385,8 @@ public final class MenuService {
             }
             RoomSummary room = rooms.get(index);
             Map<String,Object> placeholders = roomService.roomPlaceholders(room,game);
-            String name = LobbyText.plain(lib,"menu.room-name",placeholders);
-            List<String> lore = lib.getMessages().getList("menu.room-lore");
+            String name = LobbyText.plain(messages,"menu.room-name",placeholders);
+            List<String> lore = messages.getList("menu.room-lore");
             inventory.setItem(slot,MaterialUtil.createItem(snapshot.getRoomItem(),name,lore,placeholders));
             holder.putRoom(slot,room.getRoomId());
             index++;
@@ -396,7 +399,7 @@ public final class MenuService {
             return;
         }
         LobbyMenuItem back = new LobbyMenuItem("back",true,slot,"ARROW",0,
-                LobbyText.plain(lib,"menu.back-name"),lib.getMessages().getList("menu.back-lore"));
+                LobbyText.plain(messages,"menu.back-name"),messages.getList("menu.back-lore"));
         inventory.setItem(slot,MaterialUtil.createItem(back,back.getDisplayName(),back.getLore(),
                 new LinkedHashMap<String,Object>()));
     }

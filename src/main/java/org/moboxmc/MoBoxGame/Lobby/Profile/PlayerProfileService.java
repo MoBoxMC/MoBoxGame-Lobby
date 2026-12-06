@@ -4,7 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
-import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelData;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipData;
@@ -30,13 +30,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PlayerProfileService {
     private final Plugin plugin;
-    private final MoBoxGameLib lib;
+    private final LibApi lib;
     private final Map<UUID,LobbyProfile> profiles;
     private volatile LobbyConfig config;
     private volatile LobbyLevelProvider levelProvider;
     private volatile LobbyVipProvider vipProvider;
 
-    public PlayerProfileService(Plugin plugin, MoBoxGameLib lib, LobbyConfig config) {
+    public PlayerProfileService(Plugin plugin, LibApi lib, LobbyConfig config) {
         this.plugin = plugin;
         this.lib = lib;
         this.config = config;
