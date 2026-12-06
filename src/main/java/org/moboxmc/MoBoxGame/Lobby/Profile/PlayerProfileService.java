@@ -10,6 +10,7 @@ import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipData;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipProvider;
 import org.moboxmc.MoBoxGame.Lobby.Compat.LevelApiProvider;
+import org.moboxmc.MoBoxGame.Lobby.Compat.VipApiLobbyProvider;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 
 import java.util.ArrayList;
@@ -23,8 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * Level 与 VIP 都是可选依赖：
  * - 优先读取 Bukkit ServicesManager 中注册的 Provider；
- * - 没有 Level Provider 时显示占位文本；
- * - 没有 VIP Provider 时按配置权限回退。
+ * - Level 自动接入 MoBoxGame-Level，缺少时显示占位文本；
+ * - VIP 自动接入 MoBoxGame-VIP 的 VipApi，缺少时按配置权限回退。
  */
 public final class PlayerProfileService {
     private final Plugin plugin;
@@ -59,6 +60,9 @@ public final class PlayerProfileService {
         if (levelProvider == null) {
             attachMoBoxGameLevel();
         }
+        if (vipProvider == null) {
+            attachMoBoxGameVip();
+        }
         lib.getPlatform().getLogger().info("大厅资料 Provider：Level="
                 + providerName(levelProvider) + "，VIP=" + providerName(vipProvider));
     }
@@ -80,7 +84,42 @@ public final class PlayerProfileService {
         }
     }
 
+    private void attachMoBoxGameVip() {
+        if (!config.isVipUseApi()
+                || !plugin.getServer().getPluginManager().isPluginEnabled("MoBoxGame-VIP")) {
+            return;
+        }
+        try {
+            Class<?> vipApiClass = null;
+            for (Class<?> serviceClass : Bukkit.getServicesManager().getKnownServices()) {
+                if ("org.moboxmc.MoBoxGame.VIP.API.VipApi".equals(serviceClass.getName())) {
+                    vipApiClass = serviceClass;
+                    break;
+                }
+            }
+            if (vipApiClass == null) {
+                return;
+            }
+            RegisteredServiceProvider<?> registration =
+                    Bukkit.getServicesManager().getRegistration(vipApiClass);
+            if (registration == null || registration.getProvider() == null) {
+                return;
+            }
+            this.vipProvider = new VipApiLobbyProvider(registration.getProvider(),
+                    lib.getPlatform().getLogger(),config.getVipFallbackLabel());
+            lib.getPlatform().getLogger().info("已自动接入 MoBoxGame-VIP 公开 API");
+        } catch (RuntimeException e) {
+            lib.getPlatform().getLogger().warn("自动接入 MoBoxGame-VIP 失败：" + e.getMessage());
+        }
+    }
+
     public void reload(LobbyConfig newConfig) {
+        if (!newConfig.isLevelEnabled() && this.levelProvider instanceof LevelApiProvider) {
+            this.levelProvider = null;
+        }
+        if (!newConfig.isVipUseApi() && this.vipProvider instanceof VipApiLobbyProvider) {
+            this.vipProvider = null;
+        }
         this.config = newConfig;
         this.profiles.clear();
         discoverProviders();

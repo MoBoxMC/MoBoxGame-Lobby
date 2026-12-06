@@ -11,7 +11,8 @@ MoBoxGame Spigot 1.8.8 大厅交互插件。
 - 接收并展示 Proxy 同步的房间快照、排队状态、预约结果和传送结果。
 - 显示玩家积分、等级、VIP；Level/VIP 均提供可选 Provider 接口。
 - 检测到 `MoBoxGame-Level` 时通过反射自动接入其公开 API，并通过异步缓存读取积分与等级。
-- VIP 未接入 Provider 时可按 LuckPerms 权限回退。
+- 检测到 `MoBoxGame-VIP` 时通过 ServicesManager + 反射读取 `VipApi`，显示 VIP 等级、到期状态并写入排队 VIP 标记。
+- VIP API 或 Provider 未接入时可按 LuckPerms 权限回退。
 - `/lobby` 管理命令：重载、状态、打开菜单、查看房间、清理本地排队。
 - 配置与消息全部文件化，默认模板带中文注释。
 - 不使用 Redis。
@@ -45,9 +46,9 @@ MoBoxGame Spigot 1.8.8 大厅交互插件。
 
 `MoBoxGame-Level` 已通过运行时反射自动适配 `MoBoxGameLevelApi`，Lobby 不直接依赖 Level 类；也可以自行实现 `LobbyLevelProvider` 并通过 Bukkit `ServicesManager` 注册。
 
-`MoBoxGame-VIP` 可实现 `LobbyVipProvider`，并通过 Bukkit `ServicesManager` 注册。
+`MoBoxGame-VIP` 已通过运行时反射自动适配 `VipApi`；也可以自行实现 `LobbyVipProvider` 并通过 Bukkit `ServicesManager` 注册。`vip.use-api` 可关闭自动接入。
 
-没有 Level Provider 时显示“未接入”；没有 VIP Provider 时使用 `vip.permissions` 权限回退。Level API 查询在异步线程执行并按 `level.cache-seconds` 缓存。
+没有 Level Provider 时显示“未接入”；VIP API 关闭或不可用时使用 `vip.permissions` 权限回退。Level API 查询在异步线程执行并按 `level.cache-seconds` 缓存。
 
 ## 构建
 

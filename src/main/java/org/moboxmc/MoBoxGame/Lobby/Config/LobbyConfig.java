@@ -56,6 +56,7 @@ public final class LobbyConfig {
     private final Map<Integer,GameDefinition> gamesBySlot;
 
     private boolean vipEnabled;
+    private boolean vipUseApi;
     private boolean vipPermissionFallback;
     private final List<String> vipPermissions;
     private String vipFallbackLabel;
@@ -140,6 +141,7 @@ public final class LobbyConfig {
         loadGames(config);
 
         this.vipEnabled = config.getBoolean("vip.enabled",true);
+        this.vipUseApi = config.getBoolean("vip.use-api",true);
         this.vipPermissionFallback = config.getBoolean("vip.permission-fallback",true);
         this.vipPermissions.clear();
         List<String> configuredVipPermissions = config.getStringList("vip.permissions");
@@ -401,6 +403,10 @@ public final class LobbyConfig {
 
     public boolean isVipEnabled() {
         return vipEnabled;
+    }
+
+    public boolean isVipUseApi() {
+        return vipUseApi;
     }
 
     public boolean isVipPermissionFallback() {

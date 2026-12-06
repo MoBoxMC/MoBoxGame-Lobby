@@ -31,6 +31,7 @@ public class LobbyConfigTest {
         assertEquals(54,config.getRoomMenuSize());
         assertTrue(config.getInventoryItem("game-menu").isEnabled());
         assertEquals(3,config.getVipPermissions().size());
+        assertTrue(config.isVipUseApi());
         assertNotNull(service.getMessages().getString("queue.joined",""));
     }
 

@@ -249,7 +249,11 @@ vip:
   #是否启用 VIP 判定
   enabled: true
 
-  #没有注册 LobbyVipProvider 时，使用 LuckPerms 权限回退
+  #检测到 MoBoxGame-VIP 时，自动通过 Bukkit ServicesManager 读取 VipApi
+  #VipApi 读取内存缓存，不查询数据库；关闭后使用权限回退
+  use-api: true
+
+  #没有 VIP API 或自定义 LobbyVipProvider 时，使用 LuckPerms 权限回退
   permission-fallback: true
 
   #按顺序检查权限；命中任意一个即视为 VIP
