@@ -1,0 +1,325 @@
+package org.moboxmc.MoBoxGame.Lobby;
+
+import org.bukkit.Bukkit;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
+import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibTask;
+import org.moboxmc.MoBoxGame.Lib.Protocol.MessageBus;
+import org.moboxmc.MoBoxGame.Lib.Protocol.MessageSourceValidator;
+import org.moboxmc.MoBoxGame.Lib.Protocol.MessageType;
+import org.moboxmc.MoBoxGame.Lib.Protocol.NetworkMessage;
+import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload;
+import org.moboxmc.MoBoxGame.Lib.Protocol.RawMessage;
+import org.moboxmc.MoBoxGame.Lib.Spigot.SpigotPlatformAdapter;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyApi;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipProvider;
+import org.moboxmc.MoBoxGame.Lobby.Command.LobbyCommand;
+import org.moboxmc.MoBoxGame.Lobby.Command.QueueCommand;
+import org.moboxmc.MoBoxGame.Lobby.Command.RoomsCommand;
+import org.moboxmc.MoBoxGame.Lobby.Command.SpawnCommand;
+import org.moboxmc.MoBoxGame.Lobby.Command.SpectateCommand;
+import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
+import org.moboxmc.MoBoxGame.Lobby.Listener.LobbyPlayerListener;
+import org.moboxmc.MoBoxGame.Lobby.Listener.MenuListener;
+import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
+import org.moboxmc.MoBoxGame.Lobby.Message.LobbyMessageHandler;
+import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
+import org.moboxmc.MoBoxGame.Lobby.Profile.LobbyProfile;
+import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
+import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
+import org.moboxmc.MoBoxGame.Lobby.Room.RoomCache;
+import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
+import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.UUID;
+import java.util.logging.Level;
+
+/**
+ * MoBoxGame-Lobby 插件入口。
+ *
+ * 大厅只负责交互、菜单、队列请求与展示；房间路由和队列权威在 Proxy。
+ */
+public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
+    private YamlConfigService configService;
+    private SpigotPlatformAdapter platform;
+    private MoBoxGameLib lib;
+    private volatile LobbyConfig lobbyConfig;
+
+    private RoomCache roomCache;
+    private PlayerProfileService profileService;
+    private NetworkService networkService;
+    private QueueService queueService;
+    private RoomService roomService;
+    private LobbySessionService sessionService;
+    private MenuService menuService;
+    private LobbyMessageHandler messageHandler;
+
+    private LobbyCommand lobbyCommand;
+    private QueueCommand queueCommand;
+    private RoomsCommand roomsCommand;
+    private SpectateCommand spectateCommand;
+    private SpawnCommand spawnCommand;
+    private LobbyPlayerListener playerListener;
+
+    private LibTask roomRefreshTask;
+    private volatile String lastReloadError;
+
+    @Override
+    public void onEnable() {
+        try {
+            if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
+                throw new IOException("无法创建插件数据目录：" + getDataFolder().getAbsolutePath());
+            }
+            configService = new YamlConfigService(getDataFolder().toPath(),
+                    "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
+            String serverId = configService.getConfig().getString("server.id","lobby-01");
+            platform = new SpigotPlatformAdapter(this,serverId);
+            lib = new MoBoxGameLib(platform,configService);
+            LobbyConfig loadedConfig = new LobbyConfig();
+            loadedConfig.reload(lib.getConfig());
+            this.lobbyConfig = loadedConfig;
+
+            roomCache = new RoomCache();
+            profileService = new PlayerProfileService(this,lib,loadedConfig);
+            networkService = new NetworkService(lib);
+            queueService = new QueueService(lib,networkService,profileService,loadedConfig);
+            roomService = new RoomService(lib,networkService,roomCache,queueService,loadedConfig);
+            sessionService = new LobbySessionService(lib,networkService,profileService,queueService,loadedConfig);
+            menuService = new MenuService(lib,networkService,roomCache,roomService,queueService,
+                    sessionService,loadedConfig);
+            messageHandler = new LobbyMessageHandler(lib,queueService,roomCache,menuService,sessionService);
+
+            registerProtocol();
+            registerListeners();
+            registerCommands();
+            restartRoomRefreshTask();
+            lib.start();
+            getLogger().info("MoBoxGame-Lobby 已启用，服务器 ID：" + lib.getServerId()
+                    + "，游戏入口：" + loadedConfig.getGames().size());
+        } catch (Exception e) {
+            getLogger().log(Level.SEVERE,"MoBoxGame-Lobby 启用失败",e);
+            Bukkit.getPluginManager().disablePlugin(this);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        if (roomRefreshTask != null) {
+            roomRefreshTask.cancel();
+            roomRefreshTask = null;
+        }
+        if (menuService != null) {
+            menuService.closeAll();
+        }
+        if (lib != null) {
+            lib.stop();
+        }
+        if (platform != null) {
+            platform.getScheduler().cancelAll();
+        }
+        getLogger().info("MoBoxGame-Lobby 已停用");
+    }
+
+    private void registerProtocol() {
+        MessageBus bus = lib.getMessageBus();
+        bus.setSourceValidator(new MessageSourceValidator() {
+            @Override
+            public boolean isAllowed(NetworkMessage message, RawMessage rawMessage) {
+                if (message == null || rawMessage == null) {
+                    return false;
+                }
+                // Spigot 只能从代理连接接收插件消息，Spigot 适配器会把来源标记为 proxy。
+                return "proxy".equals(rawMessage.getSenderId())
+                        && "proxy".equals(message.getSource());
+            }
+        });
+        bus.register(MessageType.QUEUE_STATUS,messageHandler);
+        bus.register(MessageType.ROOM_LIST_SNAPSHOT,messageHandler);
+        bus.register(MessageType.ROOM_RESERVE_RESULT,messageHandler);
+        bus.register(MessageType.PLAYER_CONNECT,messageHandler);
+        bus.register(MessageType.PLAYER_CONNECT_FAILED,messageHandler);
+        bus.register(MessageType.RETURN_TO_LOBBY,messageHandler);
+        bus.register(MessageType.SERVER_DRAINING,messageHandler);
+    }
+
+    private void registerListeners() {
+        playerListener = new LobbyPlayerListener(lib,menuService,sessionService,profileService,
+                queueService,roomService,lobbyConfig);
+        Bukkit.getPluginManager().registerEvents(playerListener,this);
+        Bukkit.getPluginManager().registerEvents(new MenuListener(menuService),this);
+    }
+
+    private void registerCommands() {
+        LobbyConfig snapshot = this.lobbyConfig;
+        lobbyCommand = new LobbyCommand(this,lib,menuService,roomService,roomCache,queueService,
+                sessionService,profileService,snapshot);
+        queueCommand = new QueueCommand(lib,queueService,sessionService,snapshot);
+        roomsCommand = new RoomsCommand(lib,roomService,snapshot);
+        spectateCommand = new SpectateCommand(lib,menuService,networkService,roomCache,roomService,snapshot);
+        spawnCommand = new SpawnCommand(lib,sessionService);
+
+        setExecutor("lobby",lobbyCommand);
+        setExecutor("queue",queueCommand);
+        setExecutor("rooms",roomsCommand);
+        setExecutor("spectate",spectateCommand);
+        setExecutor("spawn",spawnCommand);
+
+        PluginCommand queue = getCommand("queue");
+        if (queue != null) {
+            queue.setTabCompleter(queueCommand);
+        }
+        PluginCommand rooms = getCommand("rooms");
+        if (rooms != null) {
+            rooms.setTabCompleter(roomsCommand);
+        }
+        PluginCommand spectate = getCommand("spectate");
+        if (spectate != null) {
+            spectate.setTabCompleter(spectateCommand);
+        }
+        PluginCommand lobby = getCommand("lobby");
+        if (lobby != null) {
+            lobby.setTabCompleter(lobbyCommand);
+        }
+    }
+
+    private void setExecutor(String commandName, org.bukkit.command.CommandExecutor executor) {
+        PluginCommand command = getCommand(commandName);
+        if (command == null) {
+            getLogger().warning("plugin.yml 中缺少命令：" + commandName);
+            return;
+        }
+        command.setExecutor(executor);
+    }
+
+    /**
+     * 重载配置、消息和所有业务配置快照。
+     *
+     * @return 是否成功
+     */
+    public boolean reloadLobby() {
+        lastReloadError = "";
+        try {
+            lib.reload();
+            LobbyConfig newConfig = new LobbyConfig();
+            newConfig.reload(lib.getConfig());
+            this.lobbyConfig = newConfig;
+            profileService.reload(newConfig);
+            queueService.reload(newConfig);
+            roomService.reload(newConfig);
+            sessionService.reload(newConfig);
+            menuService.reload(newConfig);
+            playerListener.reload(newConfig);
+            lobbyCommand.reload(newConfig);
+            queueCommand.reload(newConfig);
+            roomsCommand.reload(newConfig);
+            spectateCommand.reload(newConfig);
+            restartRoomRefreshTask();
+            getLogger().info("MoBoxGame-Lobby 配置已重新加载");
+            return true;
+        } catch (RuntimeException e) {
+            lastReloadError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            getLogger().log(Level.SEVERE,"MoBoxGame-Lobby 配置重载失败",e);
+            if (lib != null) {
+                lib.getPlatform().getLogger().error("MoBoxGame-Lobby 配置重载失败",e);
+            }
+            return false;
+        }
+    }
+
+    public String getLastReloadError() {
+        return lastReloadError == null ? "" : lastReloadError;
+    }
+
+    private void restartRoomRefreshTask() {
+        if (roomRefreshTask != null) {
+            roomRefreshTask.cancel();
+            roomRefreshTask = null;
+        }
+        final int seconds = lobbyConfig.getRoomRefreshSeconds();
+        if (seconds <= 0 || lib == null) {
+            return;
+        }
+        roomRefreshTask = lib.getPlatform().getScheduler().runSyncTimer(new Runnable() {
+            @Override
+            public void run() {
+                if (!lobbyConfig.isRoomRequestOnJoin()) {
+                    return;
+                }
+                Player carrier = null;
+                for (Player player : Bukkit.getOnlinePlayers()) {
+                    if (player.isOnline()) {
+                        carrier = player;
+                        break;
+                    }
+                }
+                if (carrier != null) {
+                    roomService.requestAll(carrier);
+                }
+            }
+        },1000L,seconds * 1000L);
+    }
+
+    @Override
+    public LobbyProfile getProfile(UUID playerUuid) {
+        return profileService == null ? null : profileService.getCachedProfile(playerUuid);
+    }
+
+    @Override
+    public boolean isInQueue(UUID playerUuid) {
+        return queueService != null && queueService.isQueued(playerUuid);
+    }
+
+    @Override
+    public RoomListSnapshotPayload getRoomSnapshot(String gameId) {
+        return roomCache == null ? null : roomCache.getSnapshot(gameId);
+    }
+
+    @Override
+    public void setLevelProvider(LobbyLevelProvider provider) {
+        if (profileService != null) {
+            profileService.setLevelProvider(provider);
+        }
+    }
+
+    @Override
+    public void setVipProvider(LobbyVipProvider provider) {
+        if (profileService != null) {
+            profileService.setVipProvider(provider);
+        }
+    }
+
+    @Override
+    public void reload() {
+        reloadLobby();
+    }
+
+    public LobbyConfig getLobbyConfig() {
+        return lobbyConfig;
+    }
+
+    public MoBoxGameLib getLib() {
+        return lib;
+    }
+
+    public PlayerProfileService getProfileService() {
+        return profileService;
+    }
+
+    public QueueService getQueueService() {
+        return queueService;
+    }
+
+    public RoomCache getRoomCache() {
+        return roomCache;
+    }
+
+    public MenuService getMenuService() {
+        return menuService;
+    }
+}

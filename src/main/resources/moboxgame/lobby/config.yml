@@ -1,0 +1,275 @@
+#MoBoxGame-Lobby 默认配置模板
+#本文件由插件首次启动时释放到插件数据目录
+#后续启动只读取，不覆盖已有文件，因此可以放心补充注释和自定义配置项
+#升级配置结构时递增 configVersion，由插件决定是否迁移
+
+#配置版本号
+configVersion: 1
+
+#是否输出调试日志
+#排查跨服消息、菜单刷新和队列状态时临时开启
+debug: false
+
+#当前大厅服务器信息
+server:
+  #服务器 ID，必须与 Proxy 配置中的大厅服务器名一致
+  #例如 lobby-01、lobby-02；修改后需要重启插件
+  id: "lobby-01"
+
+#跨服消息协议
+#必须与 MoBoxGame-Lib 及 Proxy 保持一致
+protocol:
+  #协议版本，当前固定为 1
+  version: 1
+
+  #统一插件消息通道
+  #修改后需要重启相关插件
+  channel: "moboxgame:network"
+
+#消息文件
+messages:
+  #消息文件名，相对于插件数据目录
+  #修改后需要重启插件
+  file: "messages.yml"
+
+#大厅出生点
+spawn:
+  #世界名；留空表示不自动传送
+  world: "world"
+
+  #坐标与朝向
+  x: 0.5
+  y: 65.0
+  z: 0.5
+  yaw: 0.0
+  pitch: 0.0
+
+#大厅基础行为
+lobby:
+  #玩家加入时传送到出生点
+  teleport-on-join: true
+
+  #玩家加入时清空背包
+  clear-inventory-on-join: true
+
+  #玩家加入时补满生命与饥饿值
+  heal-on-join: true
+
+  #玩家加入时给予大厅基础物品
+  give-items-on-join: true
+
+  #大厅游戏模式：SURVIVAL、CREATIVE、ADVENTURE、SPECTATOR
+  #1.8.8 服务端支持前四种；SPECTATOR 也可用，但建议使用 ADVENTURE
+  game-mode: "ADVENTURE"
+
+  #是否允许大厅内飞行
+  allow-flight: false
+
+  #大厅保护开关
+  protection:
+    #禁止破坏方块
+    block-break: true
+
+    #禁止放置方块
+    block-place: true
+
+    #禁止丢弃大厅物品
+    item-drop: true
+
+    #禁止受到伤害
+    damage: true
+
+    #禁止饥饿值下降
+    hunger: true
+
+    #禁止天气变化
+    weather: true
+
+  #大厅基础物品
+  #槽位范围为 0-35，建议放在快捷栏 0-8
+  inventory:
+    #游戏选择菜单物品
+    game-menu:
+      enabled: true
+      slot: 0
+      material: "COMPASS"
+      data: 0
+      display-name: "&b游戏选择"
+      lore:
+        - "&7右键打开游戏选择菜单"
+        - "&8当前大厅：&f{server_id}"
+
+    #玩家资料物品
+    player-info:
+      enabled: true
+      slot: 4
+      material: "PAPER"
+      data: 0
+      display-name: "&e我的大厅资料"
+      lore:
+        - "&7玩家：&f{player}"
+        - "&7积分：&e{points}"
+        - "&7等级：&a{level}"
+        - "&7VIP：&d{vip}"
+        - "&7排队：&b{queue}"
+        - ""
+        - "&8点击刷新资料"
+
+    #离开队列物品
+    leave-queue:
+      enabled: true
+      slot: 8
+      material: "BED"
+      data: 0
+      display-name: "&c离开队列"
+      lore:
+        - "&7当前游戏：&f{game}"
+        - "&7队列状态：&e{queue_status}"
+        - "&7队列位置：&f{queue_position}"
+        - ""
+        - "&8点击离开当前队列"
+
+    #观战入口物品
+    spectator:
+      enabled: true
+      slot: 18
+      material: "EYE_OF_ENDER"
+      data: 0
+      display-name: "&d观战入口"
+      lore:
+        - "&7查看正在运行或等待中的房间"
+        - "&8点击打开观战菜单"
+
+    #返回大厅物品
+    return-lobby:
+      enabled: true
+      slot: 26
+      material: "WATCH"
+      data: 0
+      display-name: "&a返回大厅"
+      lore:
+        - "&7回到大厅出生点"
+        - "&8点击发送回大厅请求"
+
+#房间列表与刷新
+rooms:
+  #定时向 Proxy 请求房间快照的间隔，单位秒
+  #设为 0 表示关闭定时刷新
+  refresh-interval-seconds: 5
+
+  #玩家加入大厅后立即请求一次房间列表
+  request-on-join: true
+
+  #收到新快照时刷新已打开的房间菜单
+  refresh-open-menus: true
+
+  #单个游戏在聊天栏最多显示的房间数量
+  max-display: 20
+
+#菜单配置
+menu:
+  #游戏选择菜单大小，必须是 9 的倍数
+  main-size: 27
+
+  #房间列表菜单大小，必须是 9 的倍数
+  room-size: 54
+
+  #观战菜单大小，必须是 9 的倍数
+  spectator-size: 54
+
+  #空白槽位填充物
+  filler:
+    enabled: true
+    material: "STAINED_GLASS_PANE"
+    data: 7
+    display-name: "&8 "
+
+  #房间图标
+  room-item:
+    material: "WOOL"
+    data: 0
+
+  #返回上一级按钮槽位
+  back-slot: 49
+
+  #游戏入口配置
+  #键名就是发送给 Proxy 的 gameId，建议使用小写英文与短横线
+  games:
+    hunter:
+      enabled: true
+      slot: 11
+      material: "BOW"
+      data: 0
+      display-name: "&a猎人游戏"
+      queue-permission: "moboxgame.lobby.queue.hunter"
+      spectate-enabled: true
+      lore:
+        - "&7版本：&f1.16.1"
+        - "&7可加入房间：&a{joinable_rooms}&7/&f{total_rooms}"
+        - "&7排队人数：&e{queue_count}"
+        - ""
+        - "&a左键加入队列"
+        - "&b右键查看房间"
+
+    deathswap:
+      enabled: true
+      slot: 13
+      material: "ENDER_PEARL"
+      data: 0
+      display-name: "&d死亡交换"
+      queue-permission: "moboxgame.lobby.queue.deathswap"
+      spectate-enabled: true
+      lore:
+        - "&7版本：&f最新版"
+        - "&7可加入房间：&a{joinable_rooms}&7/&f{total_rooms}"
+        - "&7排队人数：&e{queue_count}"
+        - ""
+        - "&a左键加入队列"
+        - "&b右键查看房间"
+
+    bedwars:
+      enabled: true
+      slot: 15
+      material: "BED"
+      data: 0
+      display-name: "&b起床战争"
+      queue-permission: "moboxgame.lobby.queue.bedwars"
+      spectate-enabled: true
+      lore:
+        - "&7版本：&f1.8.8"
+        - "&7可加入房间：&a{joinable_rooms}&7/&f{total_rooms}"
+        - "&7排队人数：&e{queue_count}"
+        - ""
+        - "&a左键加入队列"
+        - "&b右键查看房间"
+
+#VIP 可选接入
+#Lobby 只读取 VIP 状态并写入排队请求，不直接修改权限数据
+vip:
+  #是否启用 VIP 判定
+  enabled: true
+
+  #没有注册 LobbyVipProvider 时，使用 LuckPerms 权限回退
+  permission-fallback: true
+
+  #按顺序检查权限；命中任意一个即视为 VIP
+  permissions:
+    - "moboxgame.vip.bronze"
+    - "moboxgame.vip.silver"
+    - "moboxgame.vip.gold"
+
+  #权限回退命中时在玩家资料中显示的文本
+  fallback-label: "VIP"
+
+#Level 可选接入
+#后续 MoBoxGame-Level 可通过 Bukkit ServicesManager 注册 LobbyLevelProvider
+level:
+  #是否启用积分与等级读取
+  enabled: true
+
+  #自动接入 MoBoxGame-Level 后的本地缓存有效期，单位秒
+  #Level API 查询在异步线程执行，不会阻塞大厅主线程
+  cache-seconds: 30
+
+  #未注册 LobbyLevelProvider 时显示的数据占位符文本
+  unavailable-label: "未接入"

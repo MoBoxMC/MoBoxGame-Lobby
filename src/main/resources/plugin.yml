@@ -1,0 +1,49 @@
+name: MoBoxGame-Lobby
+version: 0.1.0-SNAPSHOT
+main: org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby
+description: MoBoxGame Spigot 1.8.8 大厅交互插件
+author: MoBoxMC
+softdepend: [MoBoxGame-VIP, MoBoxGame-Level]
+
+commands:
+  lobby:
+    description: MoBoxGame 大厅管理命令
+    usage: /lobby help
+    permission: moboxgame.lobby.admin
+  queue:
+    description: 加入或离开游戏队列
+    usage: /queue <游戏ID|leave|status>
+    aliases: [q]
+  rooms:
+    description: 查看代理同步的房间列表
+    usage: /rooms [游戏ID]
+    aliases: [roomlist]
+  spectate:
+    description: 打开观战入口
+    usage: /spectate [游戏ID] [房间ID]
+    aliases: [watch]
+    permission: moboxgame.lobby.spectate
+  spawn:
+    description: 返回大厅出生点
+    usage: /spawn
+    aliases: [hub, lobbyreturn]
+
+permissions:
+  moboxgame.lobby.use:
+    description: 允许使用大厅菜单、队列和基础物品
+    default: true
+  moboxgame.lobby.spectate:
+    description: 允许使用观战入口
+    default: true
+  moboxgame.lobby.queue.hunter:
+    description: 允许加入猎人游戏队列
+    default: true
+  moboxgame.lobby.queue.deathswap:
+    description: 允许加入死亡交换队列
+    default: true
+  moboxgame.lobby.queue.bedwars:
+    description: 允许加入起床战争队列
+    default: true
+  moboxgame.lobby.admin:
+    description: 允许使用大厅管理命令
+    default: op

@@ -1,0 +1,185 @@
+package org.moboxmc.MoBoxGame.Lobby.Session;
+
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
+import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
+import org.moboxmc.MoBoxGame.Lobby.Config.SpawnPoint;
+import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
+import org.moboxmc.MoBoxGame.Lobby.Profile.LobbyProfile;
+import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
+import org.moboxmc.MoBoxGame.Lobby.Queue.QueueEntry;
+import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
+import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
+import org.moboxmc.MoBoxGame.Lobby.Util.MaterialUtil;
+
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 玩家进入大厅、刷新资料和返回出生点等会话行为。
+ */
+public final class LobbySessionService {
+    private final MoBoxGameLib lib;
+    private final NetworkService network;
+    private final PlayerProfileService profileService;
+    private final QueueService queueService;
+    private volatile LobbyConfig config;
+
+    public LobbySessionService(MoBoxGameLib lib, NetworkService network,
+                               PlayerProfileService profileService, QueueService queueService,
+                               LobbyConfig config) {
+        this.lib = lib;
+        this.network = network;
+        this.profileService = profileService;
+        this.queueService = queueService;
+        this.config = config;
+    }
+
+    public void reload(LobbyConfig newConfig) {
+        this.config = newConfig;
+    }
+
+    public void applyJoinState(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        profileService.refresh(player);
+        LobbyConfig snapshot = this.config;
+        if (snapshot.isTeleportOnJoin()) {
+            teleportToSpawn(player,false);
+        }
+        if (snapshot.isClearInventoryOnJoin()) {
+            player.getInventory().clear();
+            player.getInventory().setArmorContents(new ItemStack[] { null, null, null, null });
+        }
+        applyGameMode(player,snapshot.getGameMode());
+        player.setAllowFlight(snapshot.isAllowFlight());
+        if (snapshot.isHealOnJoin()) {
+            player.setHealth(player.getMaxHealth());
+            player.setFoodLevel(20);
+            player.setSaturation(20.0F);
+        }
+        player.setFallDistance(0.0F);
+        player.setFireTicks(0);
+        if (snapshot.isGiveItemsOnJoin()) {
+            giveLobbyItems(player);
+        }
+    }
+
+    public void giveLobbyItems(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        LobbyConfig snapshot = this.config;
+        Map<String,Object> placeholders = itemPlaceholders(player);
+        String[] itemIds = new String[] { "game-menu", "player-info", "leave-queue", "spectator", "return-lobby" };
+        for (int i = 0; i < itemIds.length; i++) {
+            LobbyMenuItem item = snapshot.getInventoryItem(itemIds[i]);
+            if (item == null || !item.isEnabled()) {
+                continue;
+            }
+            if (item.getSlot() < 0 || item.getSlot() > 35) {
+                lib.getPlatform().getLogger().warn("大厅物品槽位越界：" + item.getId() + " = " + item.getSlot());
+                continue;
+            }
+            ItemStack stack = MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
+            player.getInventory().setItem(item.getSlot(),stack);
+        }
+        player.updateInventory();
+    }
+
+    public boolean returnToSpawn(Player player, boolean sendProxyRequest) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        if (sendProxyRequest) {
+            network.sendReturnToLobby(player,"lobby-item");
+        }
+        boolean teleported = teleportToSpawn(player,true);
+        if (teleported) {
+            player.sendMessage(LobbyText.prefixed(lib,"lobby.returned"));
+            if (config.isGiveItemsOnJoin()) {
+                giveLobbyItems(player);
+            }
+        }
+        return teleported;
+    }
+
+    public boolean teleportToSpawn(Player player, boolean notifyMissing) {
+        SpawnPoint spawn = config.getSpawn();
+        if (spawn == null || !spawn.isConfigured()) {
+            if (notifyMissing) {
+                player.sendMessage(LobbyText.prefixed(lib,"lobby.spawn-missing"));
+            }
+            return false;
+        }
+        World world = Bukkit.getWorld(spawn.getWorld());
+        if (world == null) {
+            if (notifyMissing) {
+                player.sendMessage(LobbyText.prefixed(lib,"lobby.spawn-missing"));
+            }
+            return false;
+        }
+        Location location = new Location(world,spawn.getX(),spawn.getY(),spawn.getZ(),
+                spawn.getYaw(),spawn.getPitch());
+        player.teleport(location);
+        return true;
+    }
+
+    public Map<String,Object> itemPlaceholders(Player player) {
+        Map<String,Object> placeholders = profilePlaceholders(player);
+        QueueEntry entry = queueService.getEntry(player.getUniqueId());
+        if (entry == null) {
+            placeholders.put("queue",LobbyText.plain(lib,"profile.queue-none"));
+            placeholders.put("game","-");
+            placeholders.put("queue_status","-");
+            placeholders.put("queue_position","--");
+        } else {
+            placeholders.put("game",entry.getGameId());
+            placeholders.put("queue",entry.getGameId());
+            placeholders.put("queue_status",queueService.displayStatus(entry.getStatus()));
+            placeholders.put("queue_position",entry.getPosition() <= 0 ? "--" : String.valueOf(entry.getPosition()));
+        }
+        return placeholders;
+    }
+
+    public Map<String,Object> profilePlaceholders(Player player) {
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        LobbyProfile profile = profileService.refresh(player);
+        LobbyConfig snapshot = this.config;
+        placeholders.put("player",player == null ? "" : player.getName());
+        placeholders.put("server_id",lib.getServerId());
+        if (profile == null || !profile.isLevelAvailable()) {
+            placeholders.put("points",snapshot.getLevelUnavailableLabel());
+            placeholders.put("level",snapshot.getLevelUnavailableLabel());
+        } else {
+            placeholders.put("points",String.valueOf(profile.getPoints()));
+            placeholders.put("level",String.valueOf(profile.getLevel()));
+        }
+        if (profile != null && profile.isVipActive()) {
+            String label = profile.getVipLabel();
+            if (label == null || label.trim().isEmpty()) {
+                label = LobbyText.plain(lib,"profile.vip");
+            }
+            placeholders.put("vip",label);
+        } else {
+            placeholders.put("vip",LobbyText.plain(lib,"profile.no-vip"));
+        }
+        return placeholders;
+    }
+
+    private void applyGameMode(Player player, String gameMode) {
+        try {
+            player.setGameMode(GameMode.valueOf(gameMode.toUpperCase(Locale.ROOT)));
+        } catch (RuntimeException ignored) {
+            player.setGameMode(GameMode.ADVENTURE);
+        }
+    }
+}

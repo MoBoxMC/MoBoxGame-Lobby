@@ -1,0 +1,423 @@
+package org.moboxmc.MoBoxGame.Lobby.Menu;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.moboxmc.MoBoxGame.Lib.Message.ColorCode;
+import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
+import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
+import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
+import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
+import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
+import org.moboxmc.MoBoxGame.Lobby.Queue.QueueEntry;
+import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
+import org.moboxmc.MoBoxGame.Lobby.Room.RoomCache;
+import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
+import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
+import org.moboxmc.MoBoxGame.Lobby.Util.MaterialUtil;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 大厅菜单绘制与点击路由。
+ */
+public final class MenuService {
+    private final MoBoxGameLib lib;
+    private final NetworkService network;
+    private final RoomCache roomCache;
+    private final RoomService roomService;
+    private final QueueService queueService;
+    private final LobbySessionService sessionService;
+    private volatile LobbyConfig config;
+    private volatile long lastOpenMenuRefreshAt;
+
+    public MenuService(MoBoxGameLib lib, NetworkService network, RoomCache roomCache,
+                       RoomService roomService, QueueService queueService,
+                       LobbySessionService sessionService, LobbyConfig config) {
+        this.lib = lib;
+        this.network = network;
+        this.roomCache = roomCache;
+        this.roomService = roomService;
+        this.queueService = queueService;
+        this.sessionService = sessionService;
+        this.config = config;
+        this.lastOpenMenuRefreshAt = 0L;
+    }
+
+    public void reload(LobbyConfig newConfig) {
+        this.config = newConfig;
+    }
+
+    public void openMain(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        LobbyConfig snapshot = this.config;
+        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.MAIN,null);
+        Inventory inventory = Bukkit.createInventory(holder,snapshot.getMainMenuSize(),
+                ColorCode.translate(LobbyText.plain(lib,"menu.title-main")));
+        holder.setInventory(inventory);
+        fill(inventory,snapshot);
+
+        Map<String,Object> itemPlaceholders = sessionService.itemPlaceholders(player);
+        putInventoryItem(inventory,player,"game-menu",itemPlaceholders,snapshot);
+        putInventoryItem(inventory,player,"player-info",itemPlaceholders,snapshot);
+        putInventoryItem(inventory,player,"leave-queue",itemPlaceholders,snapshot);
+        putInventoryItem(inventory,player,"spectator",itemPlaceholders,snapshot);
+        putInventoryItem(inventory,player,"return-lobby",itemPlaceholders,snapshot);
+
+        List<GameDefinition> games = snapshot.getGames();
+        for (int i = 0; i < games.size(); i++) {
+            GameDefinition game = games.get(i);
+            LobbyMenuItem item = game.getMenuItem();
+            if (item.getSlot() < 0 || item.getSlot() >= inventory.getSize()) {
+                lib.getPlatform().getLogger().warn("游戏菜单槽位越界：" + game.getGameId() + " = " + item.getSlot());
+                continue;
+            }
+            Map<String,Object> placeholders = gamePlaceholders(game,player);
+            inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders));
+        }
+        player.openInventory(inventory);
+    }
+
+    public void openRooms(Player player, String gameId) {
+        openRooms(player,gameId,true);
+    }
+
+    private void openRooms(Player player, String gameId, boolean requestSnapshot) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        GameDefinition game = config.getGame(gameId);
+        if (game == null) {
+            player.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",gameId));
+            return;
+        }
+        if (requestSnapshot) {
+            roomService.request(player,gameId);
+        }
+        LobbyConfig snapshot = this.config;
+        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.ROOMS,gameId);
+        Map<String,Object> titlePlaceholders = new LinkedHashMap<String,Object>();
+        titlePlaceholders.put("game",game.getMenuItem().getDisplayName());
+        Inventory inventory = Bukkit.createInventory(holder,snapshot.getRoomMenuSize(),
+                ColorCode.translate(LobbyText.plain(lib,"menu.title-rooms",titlePlaceholders)));
+        holder.setInventory(inventory);
+        fill(inventory,snapshot);
+
+        List<RoomSummary> rooms = roomService.sortedRooms(gameId);
+        putRoomItems(inventory,holder,rooms,game,snapshot);
+        putBackItem(inventory,snapshot);
+        player.openInventory(inventory);
+    }
+
+    public void openSpectate(Player player, String gameId) {
+        openSpectate(player,gameId,true);
+    }
+
+    private void openSpectate(Player player, String gameId, boolean requestSnapshot) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (!player.hasPermission("moboxgame.lobby.spectate")) {
+            player.sendMessage(LobbyText.prefixed(lib,"spectate.no-permission"));
+            return;
+        }
+        if (gameId != null) {
+            GameDefinition game = config.getGame(gameId);
+            if (game == null) {
+                player.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",gameId));
+                return;
+            }
+            if (!game.isSpectateEnabled()) {
+                player.sendMessage(LobbyText.prefixed(lib,"spectate.no-spectate-room"));
+                return;
+            }
+            if (requestSnapshot) {
+                roomService.request(player,gameId);
+            }
+        } else if (requestSnapshot) {
+            roomService.requestAll(player);
+        }
+
+        LobbyConfig snapshot = this.config;
+        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.SPECTATE,gameId);
+        String titleKey = gameId == null ? "menu.title-spectate-all" : "menu.title-spectate";
+        Map<String,Object> titlePlaceholders = new LinkedHashMap<String,Object>();
+        GameDefinition game = gameId == null ? null : snapshot.getGame(gameId);
+        titlePlaceholders.put("game",game == null ? "" : game.getMenuItem().getDisplayName());
+        Inventory inventory = Bukkit.createInventory(holder,snapshot.getSpectatorMenuSize(),
+                ColorCode.translate(LobbyText.plain(lib,titleKey,titlePlaceholders)));
+        holder.setInventory(inventory);
+        fill(inventory,snapshot);
+
+        List<RoomSummary> rooms = roomService.sortedSpectateRooms(gameId);
+        putRoomItems(inventory,holder,rooms,game,snapshot);
+        putBackItem(inventory,snapshot);
+        player.openInventory(inventory);
+    }
+
+    public void handleClick(InventoryClickEvent event) {
+        if (event == null || !(event.getWhoClicked() instanceof Player)) {
+            return;
+        }
+        Inventory topInventory = event.getView().getTopInventory();
+        if (!(topInventory.getHolder() instanceof LobbyMenuHolder)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (event.getRawSlot() < 0 || event.getRawSlot() >= topInventory.getSize()) {
+            return;
+        }
+        Player player = (Player) event.getWhoClicked();
+        LobbyMenuHolder holder = (LobbyMenuHolder) topInventory.getHolder();
+        int slot = event.getRawSlot();
+        LobbyConfig snapshot = this.config;
+
+        if (holder.getType() == LobbyMenuHolder.MenuType.MAIN) {
+            handleMainClick(player,holder,slot,event.getClick(),snapshot);
+            return;
+        }
+        if (holder.getType() == LobbyMenuHolder.MenuType.ROOMS
+                || holder.getType() == LobbyMenuHolder.MenuType.SPECTATE) {
+            if (slot == snapshot.getBackSlot()) {
+                openMain(player);
+                return;
+            }
+            String roomId = holder.getRoomId(slot);
+            if (roomId != null) {
+                handleRoomClick(player,roomId,event.getClick());
+            }
+        }
+    }
+
+    private void handleMainClick(Player player, LobbyMenuHolder holder, int slot,
+                                 ClickType clickType, LobbyConfig snapshot) {
+        GameDefinition game = snapshot.getGameBySlot(slot);
+        if (game != null) {
+            if (isRightClick(clickType)) {
+                openRooms(player,game.getGameId());
+            } else {
+                if (queueService.join(player,game)) {
+                    sessionService.giveLobbyItems(player);
+                    player.closeInventory();
+                }
+            }
+            return;
+        }
+        if (matches(snapshot,"game-menu",slot)) {
+            openMain(player);
+            return;
+        }
+        if (matches(snapshot,"player-info",slot)) {
+            sessionService.giveLobbyItems(player);
+            openMain(player);
+            return;
+        }
+        if (matches(snapshot,"leave-queue",slot)) {
+            if (queueService.leave(player,true)) {
+                sessionService.giveLobbyItems(player);
+                openMain(player);
+            }
+            return;
+        }
+        if (matches(snapshot,"spectator",slot)) {
+            openSpectate(player,null);
+            return;
+        }
+        if (matches(snapshot,"return-lobby",slot)) {
+            player.closeInventory();
+            sessionService.returnToSpawn(player,true);
+        }
+    }
+
+    private void handleRoomClick(Player player, String roomId, ClickType clickType) {
+        RoomSummary room = findRoom(roomId);
+        if (room == null) {
+            player.sendMessage(LobbyText.prefixed(lib,"rooms.room-not-found",roomId));
+            return;
+        }
+        GameDefinition game = config.getGame(room.getGameId());
+        if (game == null) {
+            player.sendMessage(LobbyText.prefixed(lib,"rooms.unknown-game",room.getGameId()));
+            return;
+        }
+        if (isRightClick(clickType)) {
+            if (!game.isSpectateEnabled()) {
+                player.sendMessage(LobbyText.prefixed(lib,"spectate.no-spectate-room"));
+                return;
+            }
+            if (!player.hasPermission("moboxgame.lobby.spectate")) {
+                player.sendMessage(LobbyText.prefixed(lib,"spectate.no-permission"));
+                return;
+            }
+            boolean sent = network.sendSpectateRequest(player,room.getGameId(),room.getRoomId());
+            if (!sent) {
+                player.sendMessage(LobbyText.prefixed(lib,"general.protocol-send-failed"));
+                return;
+            }
+            Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+            placeholders.put("game",room.getGameId());
+            placeholders.put("room",room.getRoomId());
+            player.sendMessage(LobbyText.prefixed(lib,"spectate.request-sent",placeholders));
+            player.closeInventory();
+            return;
+        }
+        if (!room.isJoinable()) {
+            player.sendMessage(LobbyText.prefixed(lib,"rooms.room-not-joinable"));
+            return;
+        }
+        if (queueService.join(player,game)) {
+            sessionService.giveLobbyItems(player);
+            player.closeInventory();
+        }
+    }
+
+    private RoomSummary findRoom(String roomId) {
+        Collection<org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload> snapshots =
+                roomCache.snapshots().values();
+        for (org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload snapshot : snapshots) {
+            if (snapshot.getRooms() == null) {
+                continue;
+            }
+            for (RoomSummary room : snapshot.getRooms()) {
+                if (roomId.equals(room.getRoomId())) {
+                    return room;
+                }
+            }
+        }
+        return null;
+    }
+
+    public void refreshOpenMenus() {
+        if (!config.isRoomRefreshOpenMenus()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastOpenMenuRefreshAt < 750L) {
+            return;
+        }
+        lastOpenMenuRefreshAt = now;
+        Collection<? extends Player> online = Bukkit.getOnlinePlayers();
+        for (Player player : online) {
+            if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof LobbyMenuHolder)) {
+                continue;
+            }
+            LobbyMenuHolder holder = (LobbyMenuHolder) player.getOpenInventory().getTopInventory().getHolder();
+            if (holder.getType() == LobbyMenuHolder.MenuType.ROOMS) {
+                openRooms(player,holder.getGameId(),false);
+            } else if (holder.getType() == LobbyMenuHolder.MenuType.SPECTATE) {
+                openSpectate(player,holder.getGameId(),false);
+            }
+        }
+    }
+
+    public void closeAll() {
+        Collection<? extends Player> online = Bukkit.getOnlinePlayers();
+        for (Player player : online) {
+            if (player.getOpenInventory().getTopInventory().getHolder() instanceof LobbyMenuHolder) {
+                player.closeInventory();
+            }
+        }
+    }
+
+    private void putInventoryItem(Inventory inventory, Player player, String itemId,
+                                  Map<String,Object> placeholders, LobbyConfig snapshot) {
+        LobbyMenuItem item = snapshot.getInventoryItem(itemId);
+        if (item == null || !item.isEnabled()) {
+            return;
+        }
+        if (item.getSlot() < 0 || item.getSlot() >= inventory.getSize()) {
+            return;
+        }
+        Map<String,Object> itemPlaceholders = new LinkedHashMap<String,Object>(placeholders);
+        if ("leave-queue".equals(itemId)) {
+            QueueEntry entry = queueService.getEntry(player.getUniqueId());
+            if (entry == null) {
+                itemPlaceholders.put("game","-");
+                itemPlaceholders.put("queue_status","-");
+                itemPlaceholders.put("queue_position","--");
+            }
+        }
+        inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),itemPlaceholders));
+    }
+
+    private Map<String,Object> gamePlaceholders(GameDefinition game, Player player) {
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        placeholders.put("game_id",game.getGameId());
+        placeholders.put("game_name",game.getMenuItem().getDisplayName());
+        placeholders.put("joinable_rooms",String.valueOf(roomCache.countJoinable(game.getGameId())));
+        placeholders.put("total_rooms",String.valueOf(roomCache.countRooms(game.getGameId())));
+        placeholders.put("queue_count",String.valueOf(queueService.getQueueCount(game.getGameId())));
+        QueueEntry entry = queueService.getEntry(player.getUniqueId());
+        placeholders.put("queue_position",entry == null || entry.getPosition() <= 0 ? "--" : String.valueOf(entry.getPosition()));
+        return placeholders;
+    }
+
+    private void putRoomItems(Inventory inventory, LobbyMenuHolder holder, List<RoomSummary> rooms,
+                              GameDefinition game, LobbyConfig snapshot) {
+        if (rooms.isEmpty()) {
+            int center = inventory.getSize() / 2;
+            String name = LobbyText.plain(lib,"menu.no-rooms-name");
+            List<String> lore = lib.getMessages().getList("menu.no-rooms-lore");
+            inventory.setItem(center,MaterialUtil.createItem(snapshot.getRoomItem(),name,lore,new LinkedHashMap<String,Object>()));
+            return;
+        }
+        int index = 0;
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            if (slot == snapshot.getBackSlot()) {
+                continue;
+            }
+            if (index >= rooms.size()) {
+                break;
+            }
+            RoomSummary room = rooms.get(index);
+            Map<String,Object> placeholders = roomService.roomPlaceholders(room,game);
+            String name = LobbyText.plain(lib,"menu.room-name",placeholders);
+            List<String> lore = lib.getMessages().getList("menu.room-lore");
+            inventory.setItem(slot,MaterialUtil.createItem(snapshot.getRoomItem(),name,lore,placeholders));
+            holder.putRoom(slot,room.getRoomId());
+            index++;
+        }
+    }
+
+    private void putBackItem(Inventory inventory, LobbyConfig snapshot) {
+        int slot = snapshot.getBackSlot();
+        if (slot < 0 || slot >= inventory.getSize()) {
+            return;
+        }
+        LobbyMenuItem back = new LobbyMenuItem("back",true,slot,"ARROW",0,
+                LobbyText.plain(lib,"menu.back-name"),lib.getMessages().getList("menu.back-lore"));
+        inventory.setItem(slot,MaterialUtil.createItem(back,back.getDisplayName(),back.getLore(),
+                new LinkedHashMap<String,Object>()));
+    }
+
+    private void fill(Inventory inventory, LobbyConfig snapshot) {
+        LobbyMenuItem filler = snapshot.getFillerItem();
+        if (filler == null || !filler.isEnabled()) {
+            return;
+        }
+        ItemStack stack = MaterialUtil.createItem(filler,filler.getDisplayName(),filler.getLore(),
+                new LinkedHashMap<String,Object>());
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            inventory.setItem(slot,stack);
+        }
+    }
+
+    private boolean matches(LobbyConfig snapshot, String itemId, int slot) {
+        LobbyMenuItem item = snapshot.getInventoryItem(itemId);
+        return item != null && item.isEnabled() && item.getSlot() == slot;
+    }
+
+    private boolean isRightClick(ClickType clickType) {
+        return clickType == ClickType.RIGHT || clickType == ClickType.SHIFT_RIGHT;
+    }
+}

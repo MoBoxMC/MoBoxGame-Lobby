@@ -1,0 +1,148 @@
+#MoBoxGame-Lobby 默认消息模板
+#支持 & 颜色代码
+#支持 {0}、{1} 位置参数，也支持 {name} 命名参数
+#本文件首次启动时释放，后续不会覆盖已有文件
+
+#统一消息前缀
+prefix: "&b[MoBoxGame] &r"
+
+#通用消息
+general:
+  no-permission: "&c你没有执行这个操作的权限"
+  player-only: "&c这个命令只能由玩家执行"
+  player-offline: "&c找不到在线玩家：{player}"
+  unknown-command: "&c未知命令，输入 /{0} 查看帮助"
+  reload-success: "&aMoBoxGame-Lobby 配置与消息已重新加载"
+  reload-failed: "&c配置重载失败：{reason}"
+  internal-error: "&c操作失败，请查看服务端日志"
+  unknown: "未知"
+  protocol-send-failed: "&c跨服消息发送失败，请稍后重试"
+
+#菜单
+menu:
+  title-main: "&8MoBoxGame · 游戏选择"
+  title-rooms: "&8房间列表 · {game}"
+  title-spectate: "&8观战入口 · {game}"
+  title-spectate-all: "&8观战入口 · 全部游戏"
+  back-name: "&a返回游戏选择"
+  back-lore:
+    - "&7点击返回上一级"
+  room-name: "{state_color}{room_id}"
+  room-lore:
+    - "&7游戏：&f{game}"
+    - "&7地图：&f{map}"
+    - "&7状态：{state_color}{state}"
+    - "&7人数：&a{online}&7/&f{max} &8(预约 {reserved})"
+    - "&7可加入：{joinable_color}{joinable}"
+    - ""
+    - "&a左键加入该游戏队列"
+    - "&d右键请求观战"
+  no-rooms-name: "&c暂无房间"
+  no-rooms-lore:
+    - "&7Proxy 尚未同步到该游戏的房间"
+    - "&8请稍后重新打开菜单"
+
+#队列
+queue:
+  help:
+    - "&f/queue <游戏ID> &7- 加入游戏队列"
+    - "&f/queue leave &7- 离开当前队列"
+    - "&f/queue status &7- 查看当前排队状态"
+  joined: "&a已向 Proxy 发送 &f{game}&a 排队请求"
+  left: "&e已离开 &f{game}&e 队列"
+  already-in-queue: "&e你已经在 &f{game}&e 队列中"
+  switched: "&e已从 &f{old_game}&e 切换排队到 &f{game}"
+  not-in-queue: "&7你当前没有加入任何游戏队列"
+  status: "&7当前队列：&f{game} &7| 状态：&e{state} &7| 位置：&f{position} &7| 预计等待：&f{wait}"
+  status-update: "&7队列更新：&f{game} &7| 状态：&e{state} &7| 位置：&f{position} &7| 预计等待：&f{wait}"
+  reserved: "&aProxy 已为 &f{game}&a 预留房间 &f{room}&a，请等待传送"
+  reserve-failed: "&c房间预约失败：&f{reason}"
+  connect-failed: "&c进入游戏失败：&f{reason}"
+  connected: "&a已进入游戏房间 &f{room}&a"
+  admin-cleared: "&e管理员已清理你的本地排队状态"
+  queue-state:
+    LOCAL_QUEUED: "已提交"
+    QUEUED: "排队中"
+    RESERVED: "已预约"
+    CONNECTING: "传送中"
+    CANCELLED: "已取消"
+    REJECTED: "已拒绝"
+    EXPIRED: "已过期"
+    FAILED: "失败"
+
+#时间显示
+time:
+  unknown: "--"
+  seconds: "{0} 秒"
+  minutes-seconds: "{0} 分 {1} 秒"
+  hours-minutes: "{0} 小时 {1} 分"
+
+#房间列表
+rooms:
+  header-all: "&b===== 房间概览 ====="
+  summary-line: "&7- &f{game}&7：可加入 &a{joinable}&7 / 总计 &f{total}&7，排队 &e{queue}"
+  header-game: "&b===== {game} 房间列表 ====="
+  empty: "&7暂无可用房间数据，已向 Proxy 请求刷新"
+  unknown-game: "&c未知游戏：&f{game}"
+  room-line: "&7- {state_color}{room_id} &8| &7地图 &f{map} &8| &7人数 &a{online}&7/&f{max} &8| {joinable_color}{joinable}"
+  yes: "可加入"
+  no: "不可加入"
+  more: "&7还有 &f{0}&7 个房间未显示，可输入 &f/rooms <游戏ID>&7 查看"
+  refresh-requested: "&7正在向 Proxy 请求最新房间列表"
+  room-not-joinable: "&c该房间当前不可加入"
+  room-not-found: "&c找不到房间：&f{room}"
+
+#观战
+spectate:
+  request-sent: "&d已向 Proxy 发送观战请求：&f{game}&7 / &f{room}"
+  no-permission: "&c你没有使用观战入口的权限"
+  no-spectate-room: "&7当前没有可观战的房间"
+  unknown-room: "&c找不到可观的房间：&f{room}"
+
+#返回大厅
+lobby:
+  returned: "&a已返回大厅出生点"
+  spawn-missing: "&c大厅出生点未配置或世界不存在"
+  return-request-sent: "&a已发送返回大厅请求"
+
+#玩家资料
+profile:
+  points: "积分"
+  level: "等级"
+  vip: "VIP"
+  no-vip: "无"
+  level-unavailable: "未接入"
+  queue-none: "未排队"
+  queue-value: "{game} ({position})"
+
+#房间状态显示
+room-state:
+  BOOTING: "启动中"
+  IDLE: "空闲"
+  WAITING: "等待中"
+  COUNTDOWN: "倒计时"
+  RUNNING: "游戏中"
+  ENDING: "结算中"
+  RESETTING: "重置中"
+  DRAINING: "排空中"
+  OFFLINE: "离线"
+
+#管理命令
+admin:
+  header: "&b===== MoBoxGame-Lobby 管理 ====="
+  help:
+    - "&f/lobby reload &7- 重载配置与消息"
+    - "&f/lobby status &7- 查看运行状态"
+    - "&f/lobby menu [玩家] &7- 打开游戏选择菜单"
+    - "&f/lobby rooms [游戏ID] &7- 查看房间缓存"
+    - "&f/lobby queue clear <玩家> &7- 清理玩家本地排队状态"
+  status:
+    - "&7服务器：&f{server}"
+    - "&7Lib：&f{lib_version} &7| 协议：&f{protocol}"
+    - "&7游戏入口：&f{games} &7| 本地队列：&f{queues}"
+    - "&7房间缓存：&f{rooms} &7| 在线玩家：&f{players}"
+    - "&7Level Provider：&f{level_provider} &7| VIP Provider：&f{vip_provider}"
+  menu-opened: "&a已为 &f{player}&a 打开游戏选择菜单"
+  local-queue-cleared: "&e已清理 &f{player}&e 的本地排队状态"
+  provider-installed: "已接入"
+  provider-missing: "未接入"

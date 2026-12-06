@@ -1,0 +1,429 @@
+package org.moboxmc.MoBoxGame.Lobby.Config;
+
+import org.moboxmc.MoBoxGame.Lib.Config.Config;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * MoBoxGame-Lobby 配置快照。
+ *
+ * 每次重载都会创建新的字段值，业务类只读取快照，不直接操作 YAML。
+ */
+public final class LobbyConfig {
+    private int configVersion;
+    private boolean debug;
+    private String serverId;
+    private int protocolVersion;
+    private String protocolChannel;
+    private String messagesFile;
+
+    private SpawnPoint spawn;
+    private boolean teleportOnJoin;
+    private boolean clearInventoryOnJoin;
+    private boolean healOnJoin;
+    private boolean giveItemsOnJoin;
+    private String gameMode;
+    private boolean allowFlight;
+
+    private boolean protectBlockBreak;
+    private boolean protectBlockPlace;
+    private boolean protectItemDrop;
+    private boolean protectDamage;
+    private boolean protectHunger;
+    private boolean protectWeather;
+
+    private int roomRefreshSeconds;
+    private boolean roomRequestOnJoin;
+    private boolean roomRefreshOpenMenus;
+    private int roomMaxDisplay;
+
+    private int mainMenuSize;
+    private int roomMenuSize;
+    private int spectatorMenuSize;
+    private int backSlot;
+    private LobbyMenuItem fillerItem;
+    private LobbyMenuItem roomItem;
+
+    private final Map<String,LobbyMenuItem> inventoryItems;
+    private final List<GameDefinition> games;
+    private final Map<String,GameDefinition> gamesById;
+    private final Map<Integer,GameDefinition> gamesBySlot;
+
+    private boolean vipEnabled;
+    private boolean vipPermissionFallback;
+    private final List<String> vipPermissions;
+    private String vipFallbackLabel;
+    private boolean levelEnabled;
+    private int levelCacheSeconds;
+    private String levelUnavailableLabel;
+
+    public LobbyConfig() {
+        this.inventoryItems = new LinkedHashMap<String,LobbyMenuItem>();
+        this.games = new ArrayList<GameDefinition>();
+        this.gamesById = new LinkedHashMap<String,GameDefinition>();
+        this.gamesBySlot = new LinkedHashMap<Integer,GameDefinition>();
+        this.vipPermissions = new ArrayList<String>();
+    }
+
+    /**
+     * 从只读配置对象重新加载所有字段。
+     *
+     * @param config Lib 配置服务提供的配置快照
+     */
+    public void reload(Config config) {
+        this.configVersion = config.getInt("configVersion",1);
+        this.debug = config.getBoolean("debug",false);
+        this.serverId = normalizeServerId(config.getString("server.id","lobby-01"));
+        this.protocolVersion = config.getInt("protocol.version",1);
+        this.protocolChannel = trim(config.getString("protocol.channel","moboxgame:network"));
+        this.messagesFile = trim(config.getString("messages.file","messages.yml"));
+        if (this.protocolChannel.isEmpty()) {
+            this.protocolChannel = "moboxgame:network";
+        }
+        if (this.messagesFile.isEmpty()) {
+            this.messagesFile = "messages.yml";
+        }
+
+        this.spawn = new SpawnPoint(
+                trim(config.getString("spawn.world","world")),
+                getDouble(config,"spawn.x",0.5D),
+                getDouble(config,"spawn.y",65.0D),
+                getDouble(config,"spawn.z",0.5D),
+                (float) getDouble(config,"spawn.yaw",0.0D),
+                (float) getDouble(config,"spawn.pitch",0.0D));
+
+        this.teleportOnJoin = config.getBoolean("lobby.teleport-on-join",true);
+        this.clearInventoryOnJoin = config.getBoolean("lobby.clear-inventory-on-join",true);
+        this.healOnJoin = config.getBoolean("lobby.heal-on-join",true);
+        this.giveItemsOnJoin = config.getBoolean("lobby.give-items-on-join",true);
+        this.gameMode = trim(config.getString("lobby.game-mode","ADVENTURE")).toUpperCase(Locale.ROOT);
+        this.allowFlight = config.getBoolean("lobby.allow-flight",false);
+        this.protectBlockBreak = config.getBoolean("lobby.protection.block-break",true);
+        this.protectBlockPlace = config.getBoolean("lobby.protection.block-place",true);
+        this.protectItemDrop = config.getBoolean("lobby.protection.item-drop",true);
+        this.protectDamage = config.getBoolean("lobby.protection.damage",true);
+        this.protectHunger = config.getBoolean("lobby.protection.hunger",true);
+        this.protectWeather = config.getBoolean("lobby.protection.weather",true);
+
+        this.roomRefreshSeconds = Math.max(0,config.getInt("rooms.refresh-interval-seconds",5));
+        this.roomRequestOnJoin = config.getBoolean("rooms.request-on-join",true);
+        this.roomRefreshOpenMenus = config.getBoolean("rooms.refresh-open-menus",true);
+        this.roomMaxDisplay = Math.max(1,Math.min(100,config.getInt("rooms.max-display",20)));
+
+        this.mainMenuSize = normalizeMenuSize(config.getInt("menu.main-size",27),27);
+        this.roomMenuSize = normalizeMenuSize(config.getInt("menu.room-size",54),54);
+        this.spectatorMenuSize = normalizeMenuSize(config.getInt("menu.spectator-size",54),54);
+        this.backSlot = Math.max(0,Math.min(this.roomMenuSize - 1,config.getInt("menu.back-slot",49)));
+        this.fillerItem = readItem(config,"menu.filler","filler",false,-1,
+                "STAINED_GLASS_PANE",7,"&8 ",new ArrayList<String>());
+        this.roomItem = readItem(config,"menu.room-item","room",false,0,
+                "WOOL",0,"{room_id}",new ArrayList<String>());
+
+        this.inventoryItems.clear();
+        this.inventoryItems.put("game-menu",readItem(config,"lobby.inventory.game-menu","game-menu",
+                true,0,"COMPASS",0,"&b游戏选择",defaultLore("&7右键打开游戏选择菜单")));
+        this.inventoryItems.put("player-info",readItem(config,"lobby.inventory.player-info","player-info",
+                true,4,"PAPER",0,"&e我的大厅资料",defaultLore("&7玩家：&f{player}")));
+        this.inventoryItems.put("leave-queue",readItem(config,"lobby.inventory.leave-queue","leave-queue",
+                true,8,"BED",0,"&c离开队列",defaultLore("&7点击离开当前队列")));
+        this.inventoryItems.put("spectator",readItem(config,"lobby.inventory.spectator","spectator",
+                true,18,"EYE_OF_ENDER",0,"&d观战入口",defaultLore("&7点击打开观战菜单")));
+        this.inventoryItems.put("return-lobby",readItem(config,"lobby.inventory.return-lobby","return-lobby",
+                true,26,"WATCH",0,"&a返回大厅",defaultLore("&7点击返回大厅出生点")));
+
+        loadGames(config);
+
+        this.vipEnabled = config.getBoolean("vip.enabled",true);
+        this.vipPermissionFallback = config.getBoolean("vip.permission-fallback",true);
+        this.vipPermissions.clear();
+        List<String> configuredVipPermissions = config.getStringList("vip.permissions");
+        for (int i = 0; i < configuredVipPermissions.size(); i++) {
+            String permission = trim(configuredVipPermissions.get(i));
+            if (!permission.isEmpty()) {
+                this.vipPermissions.add(permission);
+            }
+        }
+        this.vipFallbackLabel = trim(config.getString("vip.fallback-label","VIP"));
+        if (this.vipFallbackLabel.isEmpty()) {
+            this.vipFallbackLabel = "VIP";
+        }
+        this.levelEnabled = config.getBoolean("level.enabled",true);
+        this.levelCacheSeconds = Math.max(1,Math.min(3600,config.getInt("level.cache-seconds",30)));
+        this.levelUnavailableLabel = trim(config.getString("level.unavailable-label","未接入"));
+        if (this.levelUnavailableLabel.isEmpty()) {
+            this.levelUnavailableLabel = "未接入";
+        }
+    }
+
+    private void loadGames(Config config) {
+        this.games.clear();
+        this.gamesById.clear();
+        this.gamesBySlot.clear();
+
+        Map<String,Object> rawGames = config.getSection("menu.games").asMap();
+        for (Map.Entry<String,Object> entry : rawGames.entrySet()) {
+            String key = entry.getKey();
+            if (key == null || !(entry.getValue() instanceof Map)) {
+                continue;
+            }
+            if (!key.matches("[a-zA-Z0-9_-]+")) {
+                continue;
+            }
+            String basePath = "menu.games." + key;
+            if (!config.getBoolean(basePath + ".enabled",true)) {
+                continue;
+            }
+            String gameId = trim(config.getString(basePath + ".game-id",key));
+            if (gameId.isEmpty()) {
+                gameId = key;
+            }
+            LobbyMenuItem item = readItem(config,basePath,gameId,true,
+                    config.getInt(basePath + ".slot",13),
+                    config.getString(basePath + ".material","STONE"),
+                    config.getInt(basePath + ".data",0),
+                    config.getString(basePath + ".display-name",gameId),
+                    config.getStringList(basePath + ".lore"));
+            GameDefinition game = new GameDefinition(
+                    gameId,
+                    trim(config.getString(basePath + ".queue-permission","")),
+                    config.getBoolean(basePath + ".spectate-enabled",true),
+                    item);
+            if (this.gamesById.containsKey(gameId)) {
+                continue;
+            }
+            this.games.add(game);
+            this.gamesById.put(gameId,game);
+            this.gamesBySlot.put(Integer.valueOf(item.getSlot()),game);
+        }
+        Collections.sort(this.games,new Comparator<GameDefinition>() {
+            @Override
+            public int compare(GameDefinition left, GameDefinition right) {
+                return Integer.compare(left.getMenuItem().getSlot(),right.getMenuItem().getSlot());
+            }
+        });
+    }
+
+    private LobbyMenuItem readItem(Config config, String path, String id, boolean defaultEnabled,
+                                   int defaultSlot, String defaultMaterial, int defaultData,
+                                   String defaultName, List<String> defaultLore) {
+        boolean enabled = config.getBoolean(path + ".enabled",defaultEnabled);
+        int slot = config.getInt(path + ".slot",defaultSlot);
+        String material = trim(config.getString(path + ".material",defaultMaterial));
+        int data = config.getInt(path + ".data",defaultData);
+        String displayName = config.getString(path + ".display-name",defaultName);
+        List<String> lore = config.getStringList(path + ".lore");
+        if (!config.contains(path + ".lore") || lore.isEmpty()) {
+            lore = defaultLore;
+        }
+        return new LobbyMenuItem(id,enabled,slot,material,data,displayName,lore);
+    }
+
+    private List<String> defaultLore(String line) {
+        List<String> result = new ArrayList<String>();
+        result.add(line);
+        return result;
+    }
+
+    private int normalizeMenuSize(int configured, int fallback) {
+        if (configured < 9 || configured > 54 || configured % 9 != 0) {
+            return fallback;
+        }
+        return configured;
+    }
+
+    private double getDouble(Config config, String path, double defaultValue) {
+        Object value = config.get(path);
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue();
+        }
+        if (value != null) {
+            try {
+                return Double.parseDouble(String.valueOf(value));
+            } catch (NumberFormatException ignored) {
+                return defaultValue;
+            }
+        }
+        return defaultValue;
+    }
+
+    private String normalizeServerId(String configured) {
+        String value = trim(configured);
+        if (value.isEmpty()) {
+            return "lobby-01";
+        }
+        return value;
+    }
+
+    private String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    public int getConfigVersion() {
+        return configVersion;
+    }
+
+    public boolean isDebug() {
+        return debug;
+    }
+
+    public String getServerId() {
+        return serverId;
+    }
+
+    public int getProtocolVersion() {
+        return protocolVersion;
+    }
+
+    public String getProtocolChannel() {
+        return protocolChannel;
+    }
+
+    public String getMessagesFile() {
+        return messagesFile;
+    }
+
+    public SpawnPoint getSpawn() {
+        return spawn;
+    }
+
+    public boolean isTeleportOnJoin() {
+        return teleportOnJoin;
+    }
+
+    public boolean isClearInventoryOnJoin() {
+        return clearInventoryOnJoin;
+    }
+
+    public boolean isHealOnJoin() {
+        return healOnJoin;
+    }
+
+    public boolean isGiveItemsOnJoin() {
+        return giveItemsOnJoin;
+    }
+
+    public String getGameMode() {
+        return gameMode;
+    }
+
+    public boolean isAllowFlight() {
+        return allowFlight;
+    }
+
+    public boolean isProtectBlockBreak() {
+        return protectBlockBreak;
+    }
+
+    public boolean isProtectBlockPlace() {
+        return protectBlockPlace;
+    }
+
+    public boolean isProtectItemDrop() {
+        return protectItemDrop;
+    }
+
+    public boolean isProtectDamage() {
+        return protectDamage;
+    }
+
+    public boolean isProtectHunger() {
+        return protectHunger;
+    }
+
+    public boolean isProtectWeather() {
+        return protectWeather;
+    }
+
+    public int getRoomRefreshSeconds() {
+        return roomRefreshSeconds;
+    }
+
+    public boolean isRoomRequestOnJoin() {
+        return roomRequestOnJoin;
+    }
+
+    public boolean isRoomRefreshOpenMenus() {
+        return roomRefreshOpenMenus;
+    }
+
+    public int getRoomMaxDisplay() {
+        return roomMaxDisplay;
+    }
+
+    public int getMainMenuSize() {
+        return mainMenuSize;
+    }
+
+    public int getRoomMenuSize() {
+        return roomMenuSize;
+    }
+
+    public int getSpectatorMenuSize() {
+        return spectatorMenuSize;
+    }
+
+    public int getBackSlot() {
+        return backSlot;
+    }
+
+    public LobbyMenuItem getFillerItem() {
+        return fillerItem;
+    }
+
+    public LobbyMenuItem getRoomItem() {
+        return roomItem;
+    }
+
+    public LobbyMenuItem getInventoryItem(String id) {
+        return inventoryItems.get(id);
+    }
+
+    public List<GameDefinition> getGames() {
+        return Collections.unmodifiableList(games);
+    }
+
+    public GameDefinition getGame(String gameId) {
+        if (gameId == null) {
+            return null;
+        }
+        return gamesById.get(gameId);
+    }
+
+    public GameDefinition getGameBySlot(int slot) {
+        return gamesBySlot.get(Integer.valueOf(slot));
+    }
+
+    public boolean isVipEnabled() {
+        return vipEnabled;
+    }
+
+    public boolean isVipPermissionFallback() {
+        return vipPermissionFallback;
+    }
+
+    public List<String> getVipPermissions() {
+        return Collections.unmodifiableList(vipPermissions);
+    }
+
+    public String getVipFallbackLabel() {
+        return vipFallbackLabel;
+    }
+
+    public boolean isLevelEnabled() {
+        return levelEnabled;
+    }
+
+    public int getLevelCacheSeconds() {
+        return levelCacheSeconds;
+    }
+
+    public String getLevelUnavailableLabel() {
+        return levelUnavailableLabel;
+    }
+}
