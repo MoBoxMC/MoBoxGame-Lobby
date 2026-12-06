@@ -90,3 +90,9 @@ target/MoBoxGame-Lobby-0.1.0-SNAPSHOT.jar
 - 观战请求复用 `ROOM_RESERVE` 并附带 `spectator=true`、`mode=spectator`，需要 Proxy 配合处理。
 - 首版未实现 NPC 实体 AI；以菜单物品和命令作为入口，后续可增加配置点交互。
 - `ROOM_RESERVE_RESULT` 若需要精确回传玩家，Proxy 应在消息目标中写 `player:<uuid>`，或在载荷中附带 `playerUuid`。
+
+## GitHub Actions 自动构建
+
+- push / pull request：自动执行 Maven 构建和测试。
+- 推送 * 标签：自动构建并创建 GitHub Release，附加 JAR 和 SHA256SUMS.txt。
+
