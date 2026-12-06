@@ -1,4 +1,4 @@
-package org.moboxmc.MoBoxGame.Lobby.Compat;
+package org.moboxmc.MoBoxGame.Lobby.Integration;
 
 import org.junit.Test;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
@@ -10,11 +10,11 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-public class VipApiLobbyProviderTest {
+public class VipApiHookTest {
     @Test
     public void reflectsActiveVipStatusAndDisplayName() {
         FakeVipApi api = new FakeVipApi(2,System.currentTimeMillis() + 60000L);
-        VipApiLobbyProvider provider = new VipApiLobbyProvider(api,new SilentLogger(),"VIP");
+        VipApiHook provider = new VipApiHook(api,new SilentLogger(),"VIP");
 
         LobbyVipData data = provider.getVipData(UUID.randomUUID(),"Tester");
 
@@ -27,7 +27,7 @@ public class VipApiLobbyProviderTest {
     @Test
     public void reflectsExpiredVipAsInactive() {
         FakeVipApi api = new FakeVipApi(2,System.currentTimeMillis() - 1000L);
-        VipApiLobbyProvider provider = new VipApiLobbyProvider(api,new SilentLogger(),"VIP");
+        VipApiHook provider = new VipApiHook(api,new SilentLogger(),"VIP");
 
         LobbyVipData data = provider.getVipData(UUID.randomUUID(),"Tester");
 

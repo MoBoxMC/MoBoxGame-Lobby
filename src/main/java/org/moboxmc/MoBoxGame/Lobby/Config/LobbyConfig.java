@@ -1,6 +1,7 @@
 package org.moboxmc.MoBoxGame.Lobby.Config;
 
 import org.moboxmc.MoBoxGame.Lib.Config.Config;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -78,9 +79,10 @@ public final class LobbyConfig {
      * @param config Lib 配置服务提供的配置快照
      */
     public void reload(Config config) {
-        this.configVersion = config.getInt("configVersion",1);
+        this.configVersion = config.getInt("config-version",config.getInt("configVersion",1));
         this.debug = config.getBoolean("debug",false);
-        this.serverId = normalizeServerId(config.getString("server.id","lobby-01"));
+        this.serverId = normalizeServerId(config.getString("server-id",
+                config.getString("server.id","lobby-01")));
         this.protocolVersion = config.getInt("protocol.version",1);
         this.protocolChannel = trim(config.getString("protocol.channel","moboxgame:network"));
         this.messagesFile = trim(config.getString("messages.file","messages.yml"));
@@ -193,7 +195,7 @@ public final class LobbyConfig {
                     config.getStringList(basePath + ".lore"));
             GameDefinition game = new GameDefinition(
                     gameId,
-                    trim(config.getString(basePath + ".queue-permission","")),
+                    trim(config.getString(basePath + ".queue-permission",LobbyPermissions.queue(gameId))),
                     config.getBoolean(basePath + ".spectate-enabled",true),
                     item);
             if (this.gamesById.containsKey(gameId)) {

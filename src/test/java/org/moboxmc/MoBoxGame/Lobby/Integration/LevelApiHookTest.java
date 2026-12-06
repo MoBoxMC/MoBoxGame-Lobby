@@ -1,4 +1,4 @@
-package org.moboxmc.MoBoxGame.Lobby.Compat;
+package org.moboxmc.MoBoxGame.Lobby.Integration;
 
 import org.junit.Test;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
@@ -11,11 +11,11 @@ import java.util.UUID;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 
-public class LevelApiProviderTest {
+public class LevelApiHookTest {
     @Test
     public void reflectsLevelAccountWithoutCompileDependency() {
         FakeLevelApi api = new FakeLevelApi();
-        LevelApiProvider provider = new LevelApiProvider(api,new InlineScheduler(),new SilentLogger(),30000L);
+        LevelApiHook provider = new LevelApiHook(api,new InlineScheduler(),new SilentLogger(),30000L);
         UUID uuid = UUID.randomUUID();
 
         LobbyLevelData data = provider.getLevelData(uuid,"Tester");

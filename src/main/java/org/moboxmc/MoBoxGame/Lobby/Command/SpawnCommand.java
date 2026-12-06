@@ -5,6 +5,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
 
@@ -27,7 +28,7 @@ public final class SpawnCommand implements CommandExecutor {
             return true;
         }
         Player player = (Player) sender;
-        if (!player.hasPermission("moboxgame.lobby.use")) {
+        if (!player.hasPermission(LobbyPermissions.USE)) {
             player.sendMessage(LobbyText.prefixed(lib,"general.no-permission"));
             return true;
         }

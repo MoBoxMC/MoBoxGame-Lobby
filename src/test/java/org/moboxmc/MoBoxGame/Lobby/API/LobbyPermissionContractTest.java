@@ -1,0 +1,46 @@
+package org.moboxmc.MoBoxGame.Lobby.API;
+
+import org.junit.Test;
+import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
+import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
+import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
+import org.yaml.snakeyaml.Yaml;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+public class LobbyPermissionContractTest {
+    @Test
+    public void descriptorContainsCentralPermissionNodes() {
+        InputStream input = getClass().getClassLoader().getResourceAsStream("plugin.yml");
+        assertNotNull(input);
+        Map<?,?> descriptor = (Map<?,?>) new Yaml().load(input);
+        Map<?,?> permissions = (Map<?,?>) descriptor.get("permissions");
+        assertNotNull(permissions);
+        assertTrue(permissions.containsKey(LobbyPermissions.USE));
+        assertTrue(permissions.containsKey(LobbyPermissions.SPECTATE));
+        assertTrue(permissions.containsKey(LobbyPermissions.ADMIN));
+        assertTrue(permissions.containsKey(LobbyPermissions.queue("hunter")));
+        assertTrue(permissions.containsKey(LobbyPermissions.queue("deathswap")));
+        assertTrue(permissions.containsKey(LobbyPermissions.queue("bedwars")));
+    }
+
+    @Test
+    public void bundledQueuePermissionsMatchGeneratedNodes() throws Exception {
+        Path dataDirectory = Files.createTempDirectory("moboxgame-lobby-permission-test");
+        YamlConfigService service = new YamlConfigService(dataDirectory,
+                "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
+        LobbyConfig config = new LobbyConfig();
+        config.reload(service.getConfig());
+        for (GameDefinition game : config.getGames()) {
+            assertTrue(game.hasQueuePermission());
+            assertEquals(LobbyPermissions.queue(game.getGameId()),game.getQueuePermission());
+        }
+    }
+}

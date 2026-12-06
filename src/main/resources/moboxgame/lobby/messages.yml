@@ -1,6 +1,6 @@
 #MoBoxGame-Lobby 默认消息模板
 #支持 & 颜色代码
-#支持 {0}、{1} 位置参数，也支持 {name} 命名参数
+#新消息统一使用 {name} 命名参数；Lib 仍保留旧 {0} 位置参数兼容
 #本文件首次启动时释放，后续不会覆盖已有文件
 
 #统一消息前缀
@@ -11,7 +11,7 @@ general:
   no-permission: "&c你没有执行这个操作的权限"
   player-only: "&c这个命令只能由玩家执行"
   player-offline: "&c找不到在线玩家：{player}"
-  unknown-command: "&c未知命令，输入 /{0} 查看帮助"
+  unknown-command: "&c未知命令，输入 /{command} 查看帮助"
   reload-success: "&aMoBoxGame-Lobby 配置与消息已重新加载"
   reload-failed: "&c配置重载失败：{reason}"
   internal-error: "&c操作失败，请查看服务端日志"
@@ -73,9 +73,9 @@ queue:
 #时间显示
 time:
   unknown: "--"
-  seconds: "{0} 秒"
-  minutes-seconds: "{0} 分 {1} 秒"
-  hours-minutes: "{0} 小时 {1} 分"
+  seconds: "{seconds} 秒"
+  minutes-seconds: "{minutes} 分 {seconds} 秒"
+  hours-minutes: "{hours} 小时 {minutes} 分"
 
 #房间列表
 rooms:
@@ -87,7 +87,7 @@ rooms:
   room-line: "&7- {state_color}{room_id} &8| &7地图 &f{map} &8| &7人数 &a{online}&7/&f{max} &8| {joinable_color}{joinable}"
   yes: "可加入"
   no: "不可加入"
-  more: "&7还有 &f{0}&7 个房间未显示，可输入 &f/rooms <游戏ID>&7 查看"
+  more: "&7还有 &f{remaining}&7 个房间未显示，可输入 &f/rooms <游戏ID>&7 查看"
   refresh-requested: "&7正在向 Proxy 请求最新房间列表"
   room-not-joinable: "&c该房间当前不可加入"
   room-not-found: "&c找不到房间：&f{room}"

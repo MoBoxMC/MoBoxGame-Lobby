@@ -7,6 +7,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
@@ -52,7 +53,7 @@ public final class SpectateCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         Player player = (Player) sender;
-        if (!player.hasPermission("moboxgame.lobby.spectate")) {
+        if (!player.hasPermission(LobbyPermissions.SPECTATE)) {
             player.sendMessage(LobbyText.prefixed(lib,"spectate.no-permission"));
             return true;
         }

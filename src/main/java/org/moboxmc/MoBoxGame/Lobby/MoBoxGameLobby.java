@@ -3,9 +3,11 @@ package org.moboxmc.MoBoxGame.Lobby;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
 import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibTask;
 import org.moboxmc.MoBoxGame.Lib.Protocol.MessageBus;
 import org.moboxmc.MoBoxGame.Lib.Protocol.MessageSourceValidator;
@@ -26,7 +28,7 @@ import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Listener.LobbyPlayerListener;
 import org.moboxmc.MoBoxGame.Lobby.Listener.MenuListener;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
-import org.moboxmc.MoBoxGame.Lobby.Message.LobbyMessageHandler;
+import org.moboxmc.MoBoxGame.Lobby.Network.LobbyMessageHandler;
 import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
 import org.moboxmc.MoBoxGame.Lobby.Profile.LobbyProfile;
 import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
@@ -68,6 +70,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private LobbyPlayerListener playerListener;
 
     private LibTask roomRefreshTask;
+    private boolean lobbyApiRegistered;
     private volatile String lastReloadError;
 
     @Override
@@ -78,11 +81,10 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             }
             configService = new YamlConfigService(getDataFolder().toPath(),
                     "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
-            String serverId = configService.getConfig().getString("server.id","lobby-01");
-            platform = new SpigotPlatformAdapter(this,serverId);
-            lib = new MoBoxGameLib(platform,configService);
             LobbyConfig loadedConfig = new LobbyConfig();
-            loadedConfig.reload(lib.getConfig());
+            loadedConfig.reload(configService.getConfig());
+            platform = new SpigotPlatformAdapter(this,loadedConfig.getServerId());
+            lib = new MoBoxGameLib(platform,configService);
             this.lobbyConfig = loadedConfig;
 
             roomCache = new RoomCache();
@@ -100,10 +102,11 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             registerCommands();
             restartRoomRefreshTask();
             lib.start();
-            getLogger().info("MoBoxGame-Lobby 已启用，服务器 ID：" + lib.getServerId()
+            registerApi();
+            logInfo("MoBoxGame-Lobby 已启用，服务器 ID：" + lib.getServerId()
                     + "，游戏入口：" + loadedConfig.getGames().size());
         } catch (Exception e) {
-            getLogger().log(Level.SEVERE,"MoBoxGame-Lobby 启用失败",e);
+            logError("MoBoxGame-Lobby 启用失败",e);
             Bukkit.getPluginManager().disablePlugin(this);
         }
     }
@@ -117,13 +120,17 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         if (menuService != null) {
             menuService.closeAll();
         }
+        if (lobbyApiRegistered) {
+            getServer().getServicesManager().unregister(LobbyApi.class,this);
+            lobbyApiRegistered = false;
+        }
         if (lib != null) {
             lib.stop();
         }
         if (platform != null) {
             platform.getScheduler().cancelAll();
         }
-        getLogger().info("MoBoxGame-Lobby 已停用");
+        logInfo("MoBoxGame-Lobby 已停用");
     }
 
     private void registerProtocol() {
@@ -191,10 +198,16 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private void setExecutor(String commandName, org.bukkit.command.CommandExecutor executor) {
         PluginCommand command = getCommand(commandName);
         if (command == null) {
-            getLogger().warning("plugin.yml 中缺少命令：" + commandName);
+            logWarn("plugin.yml 中缺少命令：" + commandName);
             return;
         }
         command.setExecutor(executor);
+    }
+
+    private void registerApi() {
+        getServer().getServicesManager().register(LobbyApi.class,this,this,ServicePriority.Normal);
+        lobbyApiRegistered = true;
+        logInfo("MoBoxGame-Lobby API 已注册到 Bukkit ServicesManager");
     }
 
     /**
@@ -220,14 +233,11 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             roomsCommand.reload(newConfig);
             spectateCommand.reload(newConfig);
             restartRoomRefreshTask();
-            getLogger().info("MoBoxGame-Lobby 配置已重新加载");
+            logInfo("MoBoxGame-Lobby 配置已重新加载");
             return true;
         } catch (RuntimeException e) {
             lastReloadError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            getLogger().log(Level.SEVERE,"MoBoxGame-Lobby 配置重载失败",e);
-            if (lib != null) {
-                lib.getPlatform().getLogger().error("MoBoxGame-Lobby 配置重载失败",e);
-            }
+            logError("MoBoxGame-Lobby 配置重载失败",e);
             return false;
         }
     }
@@ -297,6 +307,33 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     @Override
     public void reload() {
         reloadLobby();
+    }
+
+    private void logInfo(String message) {
+        LibLogger logger = lib == null ? null : lib.getPlatform().getLogger();
+        if (logger != null) {
+            logger.info(message);
+        } else {
+            getLogger().info(message);
+        }
+    }
+
+    private void logWarn(String message) {
+        LibLogger logger = lib == null ? null : lib.getPlatform().getLogger();
+        if (logger != null) {
+            logger.warn(message);
+        } else {
+            getLogger().warning(message);
+        }
+    }
+
+    private void logError(String message, Throwable throwable) {
+        LibLogger logger = lib == null ? null : lib.getPlatform().getLogger();
+        if (logger != null) {
+            logger.error(message,throwable);
+        } else {
+            getLogger().log(Level.SEVERE,message,throwable);
+        }
     }
 
     public LobbyConfig getLobbyConfig() {

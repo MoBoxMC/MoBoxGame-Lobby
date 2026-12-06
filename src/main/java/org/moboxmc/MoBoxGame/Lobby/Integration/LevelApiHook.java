@@ -1,4 +1,4 @@
-package org.moboxmc.MoBoxGame.Lobby.Compat;
+package org.moboxmc.MoBoxGame.Lobby.Integration;
 
 import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibScheduler;
@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Level API 的同步查询会访问 MySQL，因此这里只返回缓存，
  * 过期时在异步线程刷新，绝不阻塞大厅主线程。
  */
-public final class LevelApiProvider implements LobbyLevelProvider {
+public final class LevelApiHook implements LobbyLevelProvider {
     private final Object api;
     private final Method getAccountMethod;
     private final Method getPointsMethod;
@@ -31,7 +31,7 @@ public final class LevelApiProvider implements LobbyLevelProvider {
     private final Map<UUID,CacheEntry> cache;
     private final Set<UUID> loading;
 
-    public LevelApiProvider(Object api, LibScheduler scheduler, LibLogger logger, long cacheMillis) {
+    public LevelApiHook(Object api, LibScheduler scheduler, LibLogger logger, long cacheMillis) {
         if (api == null) {
             throw new IllegalArgumentException("Level API 不能为空");
         }
@@ -86,11 +86,11 @@ public final class LevelApiProvider implements LobbyLevelProvider {
                     }
                 } catch (InvocationTargetException e) {
                     Throwable cause = e.getCause() == null ? e : e.getCause();
-                    logger.warn("大厅读取 Level 积分失败：" + playerUuid + " / " + cause.getMessage());
+                    logger.error("大厅读取 Level 积分失败：" + playerUuid,cause);
                 } catch (IllegalAccessException e) {
-                    logger.warn("大厅访问 Level API 被拒绝：" + playerUuid + " / " + e.getMessage());
+                    logger.error("大厅访问 Level API 被拒绝：" + playerUuid,e);
                 } catch (RuntimeException e) {
-                    logger.warn("大厅读取 Level 积分异常：" + playerUuid + " / " + e.getMessage());
+                    logger.error("大厅读取 Level 积分异常：" + playerUuid,e);
                 } finally {
                     loading.remove(playerUuid);
                 }

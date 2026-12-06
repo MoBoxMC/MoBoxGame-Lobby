@@ -9,6 +9,7 @@ MoBoxGame Spigot 1.8.8 大厅交互插件。
 - `/queue <游戏ID>`、`/queue leave`、`/queue status`。
 - 通过 `MoBoxGame-Lib` 的 `moboxgame:network` 向 Proxy 发送队列、房间列表和返回大厅请求。
 - 接收并展示 Proxy 同步的房间快照、排队状态、预约结果和传送结果。
+- 公共 `LobbyApi` 注册到 Bukkit ServicesManager，并提供 `LobbyApiProvider`。
 - 显示玩家积分、等级、VIP；Level/VIP 均提供可选 Provider 接口。
 - 检测到 `MoBoxGame-Level` 时通过反射自动接入其公开 API，并通过异步缓存读取积分与等级。
 - 检测到 `MoBoxGame-VIP` 时通过 ServicesManager + 反射读取 `VipApi`，显示 VIP 等级、到期状态并写入排队 VIP 标记。
@@ -42,9 +43,16 @@ MoBoxGame Spigot 1.8.8 大厅交互插件。
 
 配置项全部带中文注释。大厅菜单槽位、材料、名称、Lore、游戏入口、出生点、保护开关和刷新间隔均可在配置中修改。
 
+配置键统一使用短横线：
+
+- `config-version`
+- `server-id`
+
+旧配置的 `configVersion` 与 `server.id` 会作为迁移兼容读取，建议改回新键。
+
 ## 可选 Provider
 
-`MoBoxGame-Level` 已通过运行时反射自动适配 `MoBoxGameLevelApi`，Lobby 不直接依赖 Level 类；也可以自行实现 `LobbyLevelProvider` 并通过 Bukkit `ServicesManager` 注册。
+`MoBoxGame-Level` 已通过 Bukkit `ServicesManager` 获取 `Level.API.MoBoxGameLevelApi` 并反射适配，不直接强转主类；也可以自行实现 `LobbyLevelProvider` 并通过 `ServicesManager` 注册。
 
 `MoBoxGame-VIP` 已通过运行时反射自动适配 `VipApi`；也可以自行实现 `LobbyVipProvider` 并通过 Bukkit `ServicesManager` 注册。`vip.use-api` 可关闭自动接入。
 
@@ -77,6 +85,14 @@ target/MoBoxGame-Lobby-0.1.0-SNAPSHOT.jar
 ```
 
 插件 JAR 已打入 `MoBoxGame-Lib-Core` 与 `MoBoxGame-Lib-Spigot`，不打包 Spigot、Gson 和 SnakeYAML。
+
+## 公共 API
+
+```java
+LobbyApi api = LobbyApiProvider.get();
+```
+
+调用方只依赖 `LobbyApi`，不直接强转 `MoBoxGameLobby`。
 
 ## 文档
 

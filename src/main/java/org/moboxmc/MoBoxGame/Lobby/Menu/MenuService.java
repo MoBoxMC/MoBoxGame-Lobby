@@ -9,6 +9,7 @@ import org.bukkit.inventory.ItemStack;
 import org.moboxmc.MoBoxGame.Lib.Message.ColorCode;
 import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
@@ -127,7 +128,7 @@ public final class MenuService {
         if (player == null || !player.isOnline()) {
             return;
         }
-        if (!player.hasPermission("moboxgame.lobby.spectate")) {
+        if (!player.hasPermission(LobbyPermissions.SPECTATE)) {
             player.sendMessage(LobbyText.prefixed(lib,"spectate.no-permission"));
             return;
         }
@@ -255,7 +256,7 @@ public final class MenuService {
                 player.sendMessage(LobbyText.prefixed(lib,"spectate.no-spectate-room"));
                 return;
             }
-            if (!player.hasPermission("moboxgame.lobby.spectate")) {
+            if (!player.hasPermission(LobbyPermissions.SPECTATE)) {
                 player.sendMessage(LobbyText.prefixed(lib,"spectate.no-permission"));
                 return;
             }

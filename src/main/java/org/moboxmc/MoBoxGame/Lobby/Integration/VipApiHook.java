@@ -1,4 +1,4 @@
-package org.moboxmc.MoBoxGame.Lobby.Compat;
+package org.moboxmc.MoBoxGame.Lobby.Integration;
 
 import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipData;
@@ -14,7 +14,7 @@ import java.util.UUID;
  * VipApi#getStatus(UUID) 读取 VIP 插件内存缓存，可以安全在大厅主线程调用。
  * 通过反射调用，避免 Lobby 在 VIP 插件未安装时加载其 API 类失败。
  */
-public final class VipApiLobbyProvider implements LobbyVipProvider {
+public final class VipApiHook implements LobbyVipProvider {
     private final Object api;
     private final Method getStatusMethod;
     private final Method getStatusLevelMethod;
@@ -24,7 +24,7 @@ public final class VipApiLobbyProvider implements LobbyVipProvider {
     private final LibLogger logger;
     private final String fallbackLabel;
 
-    public VipApiLobbyProvider(Object api, LibLogger logger, String fallbackLabel) {
+    public VipApiHook(Object api, LibLogger logger, String fallbackLabel) {
         if (api == null) {
             throw new IllegalArgumentException("VIP API 不能为空");
         }
@@ -73,13 +73,13 @@ public final class VipApiLobbyProvider implements LobbyVipProvider {
             return new LobbyVipData(active,label,level,expiresAt);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
-            logger.warn("大厅读取 VIP 状态失败：" + playerUuid + " / " + cause.getMessage());
+            logger.error("大厅读取 VIP 状态失败：" + playerUuid,cause);
             return null;
         } catch (IllegalAccessException e) {
-            logger.warn("大厅访问 VIP API 被拒绝：" + playerUuid + " / " + e.getMessage());
+            logger.error("大厅访问 VIP API 被拒绝：" + playerUuid,e);
             return null;
         } catch (RuntimeException e) {
-            logger.warn("大厅读取 VIP 状态异常：" + playerUuid + " / " + e.getMessage());
+            logger.error("大厅读取 VIP 状态异常：" + playerUuid,e);
             return null;
         }
     }
@@ -98,10 +98,10 @@ public final class VipApiLobbyProvider implements LobbyVipProvider {
             return value.isEmpty() ? fallbackLabel + " " + level : value;
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
-            logger.warn("大厅读取 VIP 等级名称失败：" + level + " / " + cause.getMessage());
+            logger.error("大厅读取 VIP 等级名称失败：" + level,cause);
             return fallbackLabel + " " + level;
         } catch (IllegalAccessException e) {
-            logger.warn("大厅访问 VIP 等级名称被拒绝：" + level + " / " + e.getMessage());
+            logger.error("大厅访问 VIP 等级名称被拒绝：" + level,e);
             return fallbackLabel + " " + level;
         }
     }

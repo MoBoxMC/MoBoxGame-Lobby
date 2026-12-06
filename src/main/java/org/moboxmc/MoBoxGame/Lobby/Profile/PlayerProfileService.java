@@ -9,9 +9,10 @@ import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelData;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipData;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipProvider;
-import org.moboxmc.MoBoxGame.Lobby.Compat.LevelApiProvider;
-import org.moboxmc.MoBoxGame.Lobby.Compat.VipApiLobbyProvider;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
+import org.moboxmc.MoBoxGame.Lobby.Integration.LevelApiLookup;
+import org.moboxmc.MoBoxGame.Lobby.Integration.LevelApiHook;
+import org.moboxmc.MoBoxGame.Lobby.Integration.VipApiHook;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,19 +69,16 @@ public final class PlayerProfileService {
     }
 
     private void attachMoBoxGameLevel() {
-        if (!plugin.getServer().getPluginManager().isPluginEnabled("MoBoxGame-Level")) {
-            return;
-        }
         try {
-            org.bukkit.plugin.Plugin levelPlugin = Bukkit.getPluginManager().getPlugin("MoBoxGame-Level");
-            if (levelPlugin == null || !levelPlugin.isEnabled()) {
+            Object levelApi = LevelApiLookup.findRegisteredApi();
+            if (levelApi == null) {
                 return;
             }
-            this.levelProvider = new LevelApiProvider(levelPlugin,lib.getPlatform().getScheduler(),
+            this.levelProvider = new LevelApiHook(levelApi,lib.getPlatform().getScheduler(),
                     lib.getPlatform().getLogger(),config.getLevelCacheSeconds() * 1000L);
-            lib.getPlatform().getLogger().info("已自动接入 MoBoxGame-Level 公开 API");
+            lib.getPlatform().getLogger().info("已通过 ServicesManager 接入 MoBoxGame-Level API");
         } catch (RuntimeException e) {
-            lib.getPlatform().getLogger().warn("自动接入 MoBoxGame-Level 失败：" + e.getMessage());
+            lib.getPlatform().getLogger().error("自动接入 MoBoxGame-Level 失败",e);
         }
     }
 
@@ -105,19 +103,19 @@ public final class PlayerProfileService {
             if (registration == null || registration.getProvider() == null) {
                 return;
             }
-            this.vipProvider = new VipApiLobbyProvider(registration.getProvider(),
+            this.vipProvider = new VipApiHook(registration.getProvider(),
                     lib.getPlatform().getLogger(),config.getVipFallbackLabel());
             lib.getPlatform().getLogger().info("已自动接入 MoBoxGame-VIP 公开 API");
         } catch (RuntimeException e) {
-            lib.getPlatform().getLogger().warn("自动接入 MoBoxGame-VIP 失败：" + e.getMessage());
+            lib.getPlatform().getLogger().error("自动接入 MoBoxGame-VIP 失败",e);
         }
     }
 
     public void reload(LobbyConfig newConfig) {
-        if (!newConfig.isLevelEnabled() && this.levelProvider instanceof LevelApiProvider) {
+        if (!newConfig.isLevelEnabled() && this.levelProvider instanceof LevelApiHook) {
             this.levelProvider = null;
         }
-        if (!newConfig.isVipUseApi() && this.vipProvider instanceof VipApiLobbyProvider) {
+        if (!newConfig.isVipUseApi() && this.vipProvider instanceof VipApiHook) {
             this.vipProvider = null;
         }
         this.config = newConfig;
@@ -241,7 +239,7 @@ public final class PlayerProfileService {
         try {
             return provider.getLevelData(player.getUniqueId(),player.getName());
         } catch (RuntimeException e) {
-            lib.getPlatform().getLogger().warn("读取 Level Provider 失败：" + e.getMessage());
+            lib.getPlatform().getLogger().error("读取 Level Provider 失败",e);
             return null;
         }
     }
@@ -257,7 +255,7 @@ public final class PlayerProfileService {
         try {
             return provider.getVipData(player.getUniqueId(),player.getName());
         } catch (RuntimeException e) {
-            lib.getPlatform().getLogger().warn("读取 VIP Provider 失败：" + e.getMessage());
+            lib.getPlatform().getLogger().error("读取 VIP Provider 失败",e);
             return null;
         }
     }

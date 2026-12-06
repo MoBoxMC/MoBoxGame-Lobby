@@ -1,20 +1,21 @@
 #MoBoxGame-Lobby 默认配置模板
 #本文件由插件首次启动时释放到插件数据目录
 #后续启动只读取，不覆盖已有文件，因此可以放心补充注释和自定义配置项
-#升级配置结构时递增 configVersion，由插件决定是否迁移
+#升级配置结构时递增 config-version，由插件决定是否迁移
 
 #配置版本号
-configVersion: 1
+#旧配置中的 configVersion 仍可读取，但新配置统一使用短横线键
+config-version: 1
 
 #是否输出调试日志
 #排查跨服消息、菜单刷新和队列状态时临时开启
 debug: false
 
-#当前大厅服务器信息
-server:
-  #服务器 ID，必须与 Proxy 配置中的大厅服务器名一致
-  #例如 lobby-01、lobby-02；修改后需要重启插件
-  id: "lobby-01"
+#当前大厅服务器 ID
+#旧配置中的 server.id 仍可读取，但新配置统一使用顶层 server-id
+#必须与 Proxy 配置中的大厅服务器名一致
+#例如 lobby-01、lobby-02；修改后需要重启插件
+server-id: "lobby-01"
 
 #跨服消息协议
 #必须与 MoBoxGame-Lib 及 Proxy 保持一致

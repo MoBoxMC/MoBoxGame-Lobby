@@ -8,8 +8,8 @@ import java.util.UUID;
 /**
  * MoBoxGame-Lobby 对外只读接口。
  *
- * 其他插件可通过 Bukkit.getPluginManager().getPlugin("MoBoxGame-Lobby")
- * 转换为 MoBoxGameLobby 后获取本接口。
+ * 其他插件通过 {@link LobbyApiProvider#get()} 或 Bukkit ServicesManager 获取，
+ * 不直接强转插件主类。
  */
 public interface LobbyApi {
     LobbyProfile getProfile(UUID playerUuid);

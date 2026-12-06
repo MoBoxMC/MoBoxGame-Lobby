@@ -1,12 +1,14 @@
 package org.moboxmc.MoBoxGame.Lobby.Config;
 
 import org.junit.Test;
+import org.moboxmc.MoBoxGame.Lib.Config.MapConfig;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -33,6 +35,21 @@ public class LobbyConfigTest {
         assertEquals(3,config.getVipPermissions().size());
         assertTrue(config.isVipUseApi());
         assertNotNull(service.getMessages().getString("queue.joined",""));
+    }
+
+    @Test
+    public void supportsLegacyConfigKeysDuringMigration() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        root.put("configVersion",Integer.valueOf(2));
+        Map<String,Object> server = new LinkedHashMap<String,Object>();
+        server.put("id","legacy-lobby");
+        root.put("server",server);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertEquals(2,config.getConfigVersion());
+        assertEquals("legacy-lobby",config.getServerId());
     }
 
     @Test

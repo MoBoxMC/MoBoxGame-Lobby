@@ -103,7 +103,9 @@ public final class RoomService {
             sender.sendMessage(LobbyText.plain(lib,"rooms.room-line",placeholders));
         }
         if (rooms.size() > max) {
-            sender.sendMessage(LobbyText.prefixed(lib,"rooms.more",String.valueOf(rooms.size() - max)));
+            Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+            placeholders.put("remaining",String.valueOf(rooms.size() - max));
+            sender.sendMessage(LobbyText.prefixed(lib,"rooms.more",placeholders));
         }
     }
 

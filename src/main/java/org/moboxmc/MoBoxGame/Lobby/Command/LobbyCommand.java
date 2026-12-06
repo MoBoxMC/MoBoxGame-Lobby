@@ -8,6 +8,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipProvider;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
@@ -61,7 +62,7 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!sender.hasPermission("moboxgame.lobby.admin")) {
+        if (!sender.hasPermission(LobbyPermissions.ADMIN)) {
             sender.sendMessage(LobbyText.prefixed(lib,"general.no-permission"));
             return true;
         }
@@ -108,7 +109,9 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
             clearQueue(sender,args[2]);
             return true;
         }
-        sender.sendMessage(LobbyText.prefixed(lib,"general.unknown-command",label));
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        placeholders.put("command",label);
+        sender.sendMessage(LobbyText.prefixed(lib,"general.unknown-command",placeholders));
         return true;
     }
 

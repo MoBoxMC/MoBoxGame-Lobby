@@ -1,4 +1,4 @@
-package org.moboxmc.MoBoxGame.Lobby.Message;
+package org.moboxmc.MoBoxGame.Lobby.Network;
 
 import org.moboxmc.MoBoxGame.Lib.MoBoxGameLib;
 import org.moboxmc.MoBoxGame.Lib.Protocol.MessageHandler;
