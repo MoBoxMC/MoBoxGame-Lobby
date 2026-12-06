@@ -1,23 +1,121 @@
 # MoBoxGame-Lobby
 
-MoBoxGame Spigot 1.8.8 大厅交互插件。
+MoBoxGame Spigot 1.8.8 大厅交互插件，提供游戏选择、排队、房间列表、观战和返回大厅入口。
 
-## 已实现
+## 功能
 
-- 游戏选择菜单、房间列表菜单、观战入口菜单。
-- 可配置大厅基础物品：游戏菜单、玩家资料、离开队列、观战、返回大厅。
-- `/queue <游戏ID>`、`/queue leave`、`/queue status`。
-- 通过共享 `MoBoxGame-Lib` 插件的 `LibApi` 与 `moboxgame:network` 向 Proxy 发送队列、房间列表和返回大厅请求。
-- 运行时通过 Bukkit ServicesManager 获取 `LibApi`，不创建 Lib 实例，也不停止共享 Lib。
-- 接收并展示 Proxy 同步的房间快照、排队状态、预约结果和传送结果。
-- 公共 `LobbyApi` 注册到 Bukkit ServicesManager，并提供 `LobbyApiProvider`。
-- 显示玩家积分、等级、VIP；Level/VIP 均提供可选 Provider 接口。
-- 检测到 `MoBoxGame-Level` 时通过反射自动接入其公开 API，并通过异步缓存读取积分与等级。
-- 检测到 `MoBoxGame-VIP` 时通过 ServicesManager + 反射读取 `VipApi`，显示 VIP 等级、到期状态并写入排队 VIP 标记。
-- VIP API 或 Provider 未接入时可按 LuckPerms 权限回退。
-- `/lobby` 管理命令：重载、状态、打开菜单、查看房间、清理本地排队。
-- 配置与消息全部文件化，默认模板带中文注释。
-- 不使用 Redis。
+- 游戏选择菜单、房间列表菜单和观战入口。
+- 大厅基础物品：游戏菜单、玩家资料、离开队列、观战、返回大厅。
+- 加入队列、离开队列、查看排队状态。
+- 查看 Proxy 同步的房间列表。
+- 显示玩家积分、等级和 VIP 信息。
+- 返回大厅出生点和观战入口。
+- 配置与消息全部文件化，默认文件带中文注释。
+
+## 安装
+
+### 环境要求
+
+- Spigot 1.8.8
+- 已安装共享插件 `MoBoxGame-Lib`
+- Proxy 已配置大厅服务器、队列和房间同步
+- 可选安装 `MoBoxGame-Level`、`MoBoxGame-VIP`
+
+### 安装步骤
+
+1. 将 `MoBoxGame-Lib` 和 `MoBoxGame-Lobby` 的 JAR 放入服务端 `plugins/` 目录。
+2. 启动一次服务器，生成 `plugins/MoBoxGame-Lobby/config.yml` 和 `messages.yml`。
+3. 修改 `config.yml` 中的 `server-id`、出生点和游戏入口。
+4. 确认 `server-id` 与 Proxy 中的大厅服务器名一致。
+5. 重启服务器或执行 `/lobby reload`。
+
+```text
+plugins/
+├─ MoBoxGame-Lib-*.jar
+└─ MoBoxGame-Lobby-*.jar
+```
+
+`MoBoxGame-Lib` 是必需依赖，缺少时 Lobby 不会启用。
+
+## 配置
+
+首次启动会生成：
+
+- `config.yml`
+- `messages.yml`
+
+### config.yml 主要配置
+
+| 配置 | 说明 |
+|---|---|
+| `config-version` | 配置结构版本 |
+| `server-id` | 当前大厅服务器 ID，必须与 Proxy 配置一致 |
+| `spawn` | 大厅出生点世界、坐标和朝向 |
+| `lobby` | 加入时传送、清空背包、游戏模式和保护开关 |
+| `lobby.inventory` | 五个大厅基础物品的槽位、材料、名称和 Lore |
+| `rooms` | 房间列表刷新间隔和菜单刷新行为 |
+| `menu` | 菜单大小、填充物、房间图标、返回按钮和游戏入口 |
+| `menu.games` | 游戏 ID、槽位、图标、排队权限和观战开关 |
+| `vip` | VIP 状态显示和权限回退 |
+| `level` | 积分/等级读取和缓存 |
+
+配置键统一使用短横线。旧配置中的 `configVersion`、`server.id` 仍可作为迁移兼容读取，但建议改为 `config-version`、`server-id`。
+
+### messages.yml
+
+所有玩家提示、菜单标题、房间状态、队列状态和管理命令帮助都在 `messages.yml` 中维护。支持 `&颜色代码` 和 `{name}` 命名占位符。
+
+## 菜单使用
+
+### 主菜单
+
+- 左键游戏图标：加入该游戏队列。
+- 右键游戏图标：打开该游戏的房间列表。
+- 玩家资料物品：刷新积分、等级、VIP 和排队信息。
+- 离开队列物品：离开当前游戏队列。
+- 观战入口物品：打开全部游戏的观战菜单。
+- 返回大厅物品：回到大厅出生点并请求 Proxy 返回大厅。
+
+### 房间列表
+
+- 显示房间 ID、地图、状态、在线人数、最大人数、预约人数和是否可加入。
+- 左键可加入房间：加入对应游戏队列。
+- 右键房间：发送观战请求。
+- 返回按钮：回到主菜单。
+
+### 观战入口
+
+- 只显示等待中、倒计时、游戏中或结算中的房间。
+- 点击房间发送观战请求。
+- 观战最终由 Proxy 和游戏服完成路由。
+
+## 队列使用
+
+加入队列：
+
+```text
+/queue <游戏ID>
+```
+
+离开队列：
+
+```text
+/queue leave
+```
+
+查看状态：
+
+```text
+/queue status
+```
+
+查看帮助：
+
+```text
+/queue help
+```
+
+排队后，Lobby 会显示 Proxy 返回的队列位置、状态和预计等待时间。收到预约或传送结果后，会显示相应提示。
 
 ## 命令
 
@@ -25,102 +123,82 @@ MoBoxGame Spigot 1.8.8 大厅交互插件。
 |---|---|---|
 | `/queue <游戏ID>` | `moboxgame.lobby.use` | 加入游戏队列 |
 | `/queue leave` | `moboxgame.lobby.use` | 离开当前队列 |
-| `/queue status` | `moboxgame.lobby.use` | 查看本地排队状态 |
-| `/rooms [游戏ID]` | `moboxgame.lobby.use` | 查看 Proxy 同步的房间列表 |
+| `/queue status` | `moboxgame.lobby.use` | 查看当前排队状态 |
+| `/queue help` | `moboxgame.lobby.use` | 查看队列帮助 |
+| `/rooms [游戏ID]` | `moboxgame.lobby.use` | 查看房间列表 |
 | `/spectate [游戏ID] [房间ID]` | `moboxgame.lobby.spectate` | 打开观战入口或请求观战 |
-| `/spawn` / `/hub` | `moboxgame.lobby.use` | 返回大厅出生点并通知 Proxy |
-| `/lobby reload` | `moboxgame.lobby.admin` | 重载配置与消息 |
-| `/lobby status` | `moboxgame.lobby.admin` | 查看运行状态 |
-| `/lobby menu [玩家]` | `moboxgame.lobby.admin` | 打开游戏选择菜单 |
+| `/spawn` | `moboxgame.lobby.use` | 返回大厅出生点 |
+| `/lobby help` | `moboxgame.lobby.admin` | 查看管理命令帮助 |
+| `/lobby reload` | `moboxgame.lobby.admin` | 重载配置和消息 |
+| `/lobby status` | `moboxgame.lobby.admin` | 查看大厅运行状态 |
+| `/lobby menu [玩家]` | `moboxgame.lobby.admin` | 打开指定玩家的游戏菜单 |
 | `/lobby rooms [游戏ID]` | `moboxgame.lobby.admin` | 查看房间缓存 |
 | `/lobby queue clear <玩家>` | `moboxgame.lobby.admin` | 清理玩家本地排队状态 |
 
-## 配置文件
+命令别名：
 
-首次启动释放：
+| 别名 | 对应命令 |
+|---|---|
+| `/q` | `/queue` |
+| `/roomlist` | `/rooms` |
+| `/watch` | `/spectate` |
+| `/hub`、`/lobbyreturn` | `/spawn` |
 
-- `config.yml`
-- `messages.yml`
+## 权限
 
-配置项全部带中文注释。大厅菜单槽位、材料、名称、Lore、游戏入口、出生点、保护开关和刷新间隔均可在配置中修改。
+| 权限 | 默认值 | 说明 |
+|---|---|---|
+| `moboxgame.lobby.use` | 允许 | 使用大厅菜单、队列和基础物品 |
+| `moboxgame.lobby.spectate` | 允许 | 使用观战入口 |
+| `moboxgame.lobby.queue.hunter` | 允许 | 加入猎人游戏队列 |
+| `moboxgame.lobby.queue.deathswap` | 允许 | 加入死亡交换队列 |
+| `moboxgame.lobby.queue.bedwars` | 允许 | 加入起床战争队列 |
+| `moboxgame.lobby.admin` | OP | 使用 `/lobby` 管理命令 |
 
-配置键统一使用短横线：
+每个游戏实际使用的排队权限由 `config.yml` 的 `menu.games.<游戏ID>.queue-permission` 指定。上表是默认游戏入口对应的权限。
 
-- `config-version`
-- `server-id`
+## 可选依赖
 
-旧配置的 `configVersion` 与 `server.id` 会作为迁移兼容读取，建议改回新键。
+### MoBoxGame-Level
 
-跨服协议版本和 `moboxgame:network` 通道由共享 `MoBoxGame-Lib` 的配置管理，Lobby 不再重复配置。
+安装后，Lobby 会显示玩家积分和等级。未安装时显示“未接入”。
 
-## 可选 Provider
+### MoBoxGame-VIP
 
-`MoBoxGame-Level` 已通过 Bukkit `ServicesManager` 获取 `Level.API.MoBoxGameLevelApi` 并反射适配，不直接强转主类；也可以自行实现 `LobbyLevelProvider` 并通过 `ServicesManager` 注册。
+安装后，Lobby 会显示 VIP 等级、到期状态和 VIP 标记。未安装或关闭 `vip.use-api` 时，会根据 `vip.permissions` 使用 LuckPerms 权限回退。
 
-`MoBoxGame-VIP` 已通过运行时反射自动适配 `VipApi`；也可以自行实现 `LobbyVipProvider` 并通过 Bukkit `ServicesManager` 注册。`vip.use-api` 可关闭自动接入。
+VIP 和 Level 都是可选依赖，不会阻止 Lobby 启动。
 
-没有 Level Provider 时显示“未接入”；VIP API 关闭或不可用时使用 `vip.permissions` 权限回退。Level API 查询在异步线程执行并按 `level.cache-seconds` 缓存。
+## 常见问题
 
-## 构建
+### 房间列表为空
 
-仓库使用 Maven Wrapper，Java 8 字节码目标：
+Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先确认 Proxy 正常运行，再执行 `/rooms` 查看缓存状态。
 
-```powershell
-.\build.ps1
-```
+### 点击游戏图标没有反应
 
-工作区已安装 Lib 时，脚本会默认使用：
+确认玩家拥有 `moboxgame.lobby.use`，并检查 `menu.games` 中对应游戏是否启用、槽位是否有效。
 
-```text
-D:\CodeX\Projects\MoBoxGames\.m2repo
-```
+### 无法加入某个游戏队列
 
-也可以显式指定：
+检查玩家是否拥有该游戏配置的 `queue-permission`，以及 Proxy 是否正常处理排队请求。
 
-```powershell
-.\build.ps1 -LocalRepository "D:\CodeX\Projects\MoBoxGames\.m2repo"
-```
+### 积分或等级显示“未接入”
 
-产物：
+未安装 `MoBoxGame-Level`，或 Level 插件尚未完成启动。安装后重启服务器或执行 `/lobby reload`。
 
-```text
-target/MoBoxGame-Lobby-0.1.0-SNAPSHOT.jar
-```
+### VIP 显示不正确
 
-插件 JAR 不再打入 `org/moboxmc/MoBoxGame/Lib/**`。部署时必须同时安装共享 `MoBoxGame-Lib` Spigot 插件，Lobby 通过 ServicesManager 消费 `LibApi`。
+检查 `MoBoxGame-VIP` 是否启用、玩家 VIP 是否已加载，以及 `vip.permissions` 权限回退配置。
 
-```text
-plugins/
-├─ MoBoxGame-Lib-0.1.0-SNAPSHOT.jar
-└─ MoBoxGame-Lobby-0.1.0-SNAPSHOT.jar
-```
+### 执行 `/spawn` 后没有传送
 
-Lobby 的 `config.yml` 与 `messages.yml` 仍由本插件独立加载；共享 Lib 的配置和消息不会替代 Lobby 本地文件。SnakeYAML 由共享 Lib 内部提供和重定位，Lobby POM 不声明 SnakeYAML。
+检查 `spawn.world` 是否存在，以及出生点坐标是否有效。
 
-## 公共 API
+### 修改 `server-id` 后没有生效
 
-```java
-LobbyApi api = LobbyApiProvider.get();
-```
+`server-id` 修改后需要重启服务端。Proxy 中的大厅服务器名也必须保持一致。
 
-调用方只依赖 `LobbyApi`，不直接强转 `MoBoxGameLobby`。
+### 玩家排队状态异常
 
-## 文档
-
-- 总体规划：`../Plan/总体开发规划.md`
-- 本插件开发文档：`../Plan/MoBoxGame-Lobby-开发文档.md`
-- Lib 开发文档：`../Plan/MoBoxGame-Lib-开发文档.md`
-
-## 已知边界
-
-- 房间状态权威在 Proxy；Proxy 未上线时菜单可打开，但房间列表为空。
-- 观战请求复用 `ROOM_RESERVE` 并附带 `spectator=true`、`mode=spectator`，需要 Proxy 配合处理。
-- 首版未实现 NPC 实体 AI；以菜单物品和命令作为入口，后续可增加配置点交互。
-- `ROOM_RESERVE_RESULT` 若需要精确回传玩家，Proxy 应在消息目标中写 `player:<uuid>`，或在载荷中附带 `playerUuid`。
-
-## GitHub Actions 自动构建
-
-- push / pull request：自动执行 Maven 构建和测试。
-- 推送 `v*` 标签：自动构建并创建 GitHub Release，附加 JAR 和 SHA256SUMS.txt。
-- 构建流程会检查 JAR 不包含 Lib/SnakeYAML 类，并确认 `plugin.yml` 声明 `MoBoxGame-Lib` 依赖。
-
+玩家可先执行 `/queue leave`；管理员可使用 `/lobby queue clear <玩家>` 清理该玩家的本地排队状态。
