@@ -63,8 +63,17 @@ plugins/
 | `hide.default-hidden` | 新玩家是否默认隐藏其他玩家 |
 | `hide.refresh-interval-seconds` | 重放隐藏状态的间隔，设置为 0 时不周期刷新 |
 | `hide.item` | 隐藏功能大厅物品的开关、槽位、材质、名称和 Lore |
+| `gamemode.enabled` | 是否强制大厅游戏模式 |
+| `gamemode.mode` | 非绕过玩家使用的大厅游戏模式，默认 `ADVENTURE` |
+| `gamemode.admin-bypass` | 是否允许管理员保留自己的游戏模式 |
+| `gamemode.bypass-permission` | 绕过强制游戏模式的权限 |
+| `gamemode.check-interval-seconds` | 游戏模式周期检查间隔 |
+| `fly.enabled` | 是否启用 `/fly` |
+| `fly.permission` | 飞行切换权限，默认 `moboxgame.lobby.fly` |
+| `fly.allow-in-adventure` | 冒险模式下是否允许飞行 |
 | `lobby` | 加入时传送、清空背包、游戏模式和保护开关 |
 | `lobby.protection.pvp` | 是否禁止大厅世界玩家对玩家伤害，默认开启 |
+| `lobby.protection.admin-bypass` | 是否允许管理员绕过方块破坏/放置保护 |
 | `lobby.inventory` | 五个大厅基础物品的槽位、材料、名称和 Lore |
 | `rooms` | 房间列表刷新间隔和菜单刷新行为 |
 | `menu` | 菜单大小、填充物、房间图标、返回按钮和游戏入口 |
@@ -111,6 +120,7 @@ plugins/
 
 - `lobby.protection.damage` 默认开启，取消大厅世界中的所有伤害。
 - `lobby.protection.pvp` 默认开启，专门兜底玩家对玩家伤害，包括玩家发射的弹射物。
+- `lobby.protection.admin-bypass` 默认开启，拥有 `moboxgame.lobby.admin` 的管理员可绕过方块破坏/放置保护。
 - 两个开关互相兼容：关闭全局伤害保护后，PvP 保护仍可单独生效。
 
 ## 菜单使用
@@ -169,6 +179,14 @@ plugins/
 
 `queue.permission-required` 默认关闭，所有玩家会直接把排队请求发送给 Proxy。开启后才检查 `menu.games.<游戏ID>.queue-permission`；不会改变 VIP 优先队列或 Proxy 端权限判断。
 
+## 游戏模式与飞行
+
+普通玩家进入大厅后会强制使用 `gamemode.mode`，默认为冒险模式。若玩家拥有 `gamemode.bypass-permission` 且 `gamemode.admin-bypass: true`，则不会强制切换游戏模式。
+
+`/fly` 用于切换大厅飞行。默认需要 `moboxgame.lobby.fly`，权限默认关闭，可在后续交给 VIP 组授予。玩家进入、重生和配置重载时会重新应用飞行权限；没有权限时只提示，不改变普通玩家的原有飞行状态。
+
+冒险模式下是否允许飞行由 `fly.allow-in-adventure` 控制。
+
 ## 隐藏其他玩家
 
 玩家可以使用 `/hide` 切换隐藏或显示其他大厅玩家：
@@ -197,6 +215,7 @@ plugins/
 | `/spectate [游戏ID] [房间ID]` | `moboxgame.lobby.spectate` | 打开观战入口或请求观战 |
 | `/spawn` | `moboxgame.lobby.use` | 返回大厅出生点 |
 | `/hide` | `moboxgame.lobby.hide` | 切换隐藏或显示其他玩家 |
+| `/fly` | `moboxgame.lobby.fly` | 切换大厅飞行 |
 | `/lobby help` | `moboxgame.lobby.admin` | 查看管理命令帮助 |
 | `/lobby reload` | `moboxgame.lobby.admin` | 重载配置和消息 |
 | `/lobby status` | `moboxgame.lobby.admin` | 查看大厅运行状态 |
@@ -221,6 +240,7 @@ plugins/
 | `moboxgame.lobby.use` | 允许 | 使用大厅菜单、队列和基础物品 |
 | `moboxgame.lobby.spectate` | 允许 | 使用观战入口 |
 | `moboxgame.lobby.hide` | 允许 | 使用 `/hide` 隐藏或显示其他玩家 |
+| `moboxgame.lobby.fly` | 禁止 | 切换大厅飞行；可后续授予 VIP 组 |
 | `moboxgame.lobby.queue.hunter` | 允许 | 加入猎人游戏队列 |
 | `moboxgame.lobby.queue.deathswap` | 允许 | 加入死亡交换队列 |
 | `moboxgame.lobby.queue.bedwars` | 允许 | 加入起床战争队列 |
@@ -271,6 +291,14 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 ### 修改 `server-id` 后没有生效
 
 `server-id` 修改后需要重启服务端。Proxy 中的大厅服务器名也必须保持一致。
+
+### 普通玩家不是冒险模式
+
+检查 `gamemode.enabled`、`gamemode.mode` 和 `gamemode.admin-bypass`。玩家若拥有 `gamemode.bypass-permission`，配置会保留其原有游戏模式。
+
+### 无法开启飞行
+
+检查玩家是否拥有 `moboxgame.lobby.fly`，以及 `fly.enabled` 和 `fly.allow-in-adventure` 是否开启。没有飞行权限的玩家不会被改变当前飞行状态。
 
 ### 大厅时间没有变化
 

@@ -48,6 +48,14 @@ public class LobbyConfigTest {
         assertEquals(0.0D,config.getSafeZoneMinY(),0.0001D);
         assertFalse(config.getGame("survival").isQueueEnabled());
         assertFalse(config.getGame("tarkov").isQueueEnabled());
+        assertTrue(config.isGamemodeEnabled());
+        assertEquals("ADVENTURE",config.getGamemodeMode());
+        assertTrue(config.isGamemodeAdminBypass());
+        assertEquals("moboxgame.lobby.admin",config.getGamemodeBypassPermission());
+        assertTrue(config.isFlyEnabled());
+        assertEquals("moboxgame.lobby.fly",config.getFlyPermission());
+        assertTrue(config.isFlyAllowInAdventure());
+        assertTrue(config.isProtectionAdminBypass());
         assertNotNull(service.getMessages().getString("queue.joined",""));
     }
 
@@ -107,6 +115,42 @@ public class LobbyConfigTest {
     }
 
     @Test
+    public void supportsCustomGamemodeAndFlySettings() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        root.put("server-id","lobby-05");
+        Map<String,Object> gamemode = new LinkedHashMap<String,Object>();
+        gamemode.put("enabled",Boolean.FALSE);
+        gamemode.put("mode","CREATIVE");
+        gamemode.put("admin-bypass",Boolean.FALSE);
+        gamemode.put("bypass-permission","custom.lobby.mode");
+        gamemode.put("check-interval-seconds",Integer.valueOf(15));
+        root.put("gamemode",gamemode);
+        Map<String,Object> fly = new LinkedHashMap<String,Object>();
+        fly.put("enabled",Boolean.FALSE);
+        fly.put("permission","custom.lobby.fly");
+        fly.put("allow-in-adventure",Boolean.FALSE);
+        root.put("fly",fly);
+        Map<String,Object> lobby = new LinkedHashMap<String,Object>();
+        Map<String,Object> protection = new LinkedHashMap<String,Object>();
+        protection.put("admin-bypass",Boolean.FALSE);
+        lobby.put("protection",protection);
+        root.put("lobby",lobby);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertFalse(config.isGamemodeEnabled());
+        assertEquals("CREATIVE",config.getGamemodeMode());
+        assertFalse(config.isGamemodeAdminBypass());
+        assertEquals("custom.lobby.mode",config.getGamemodeBypassPermission());
+        assertEquals(15,config.getGamemodeCheckSeconds());
+        assertFalse(config.isFlyEnabled());
+        assertEquals("custom.lobby.fly",config.getFlyPermission());
+        assertFalse(config.isFlyAllowInAdventure());
+        assertFalse(config.isProtectionAdminBypass());
+    }
+
+    @Test
     public void supportsCustomQueueAndSafeZoneSettings() {
         Map<String,Object> root = new LinkedHashMap<String,Object>();
         root.put("server-id","lobby-04");
@@ -160,5 +204,6 @@ public class LobbyConfigTest {
         assertTrue(descriptor.contains("commands.spectate"));
         assertTrue(descriptor.contains("commands.spawn"));
         assertTrue(descriptor.contains("commands.hide"));
+        assertTrue(descriptor.contains("commands.fly"));
     }
 }

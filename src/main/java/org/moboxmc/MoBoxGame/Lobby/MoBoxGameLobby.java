@@ -15,6 +15,7 @@ import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyApi;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipProvider;
+import org.moboxmc.MoBoxGame.Lobby.Command.FlyCommand;
 import org.moboxmc.MoBoxGame.Lobby.Command.HideCommand;
 import org.moboxmc.MoBoxGame.Lobby.Command.LobbyCommand;
 import org.moboxmc.MoBoxGame.Lobby.Command.QueueCommand;
@@ -34,6 +35,7 @@ import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomCache;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+import org.moboxmc.MoBoxGame.Lobby.Session.LobbyModeService;
 import org.moboxmc.MoBoxGame.Lobby.Session.PlayerVisibilityService;
 import org.moboxmc.MoBoxGame.Lobby.World.LobbyWorldService;
 
@@ -60,6 +62,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private RoomService roomService;
     private LobbySessionService sessionService;
     private PlayerVisibilityService visibilityService;
+    private LobbyModeService modeService;
     private LobbyWorldService worldService;
     private MenuService menuService;
     private LobbyMessageHandler messageHandler;
@@ -70,6 +73,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private SpectateCommand spectateCommand;
     private SpawnCommand spawnCommand;
     private HideCommand hideCommand;
+    private FlyCommand flyCommand;
     private LobbyPlayerListener playerListener;
 
     private LibTask roomRefreshTask;
@@ -100,6 +104,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             roomService = new RoomService(messages,networkService,roomCache,queueService,loadedConfig);
             worldService = new LobbyWorldService(lib,loadedConfig);
             visibilityService = new PlayerVisibilityService(lib,worldService,loadedConfig);
+            modeService = new LobbyModeService(lib,worldService,loadedConfig);
             sessionService = new LobbySessionService(lib,messages,networkService,profileService,queueService,
                     visibilityService,loadedConfig);
             menuService = new MenuService(lib,messages,networkService,roomCache,roomService,queueService,
@@ -110,6 +115,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             worldService.applyOnServerStart();
             registerListeners();
             visibilityService.start();
+            modeService.start();
             registerCommands();
             restartRoomRefreshTask();
             registerApi();
@@ -132,6 +138,9 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         }
         if (visibilityService != null) {
             visibilityService.shutdown();
+        }
+        if (modeService != null) {
+            modeService.shutdown();
         }
         if (lobbyApiRegistered) {
             getServer().getServicesManager().unregister(LobbyApi.class,this);
@@ -159,7 +168,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
 
     private void registerListeners() {
         playerListener = new LobbyPlayerListener(lib,messages,menuService,sessionService,profileService,
-                queueService,roomService,worldService,visibilityService,lobbyConfig);
+                queueService,roomService,worldService,visibilityService,modeService,lobbyConfig);
         Bukkit.getPluginManager().registerEvents(playerListener,this);
         Bukkit.getPluginManager().registerEvents(new MenuListener(menuService),this);
     }
@@ -173,6 +182,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         spectateCommand = new SpectateCommand(messages,menuService,networkService,roomCache,roomService,snapshot);
         spawnCommand = new SpawnCommand(messages,sessionService);
         hideCommand = new HideCommand(messages,visibilityService,sessionService);
+        flyCommand = new FlyCommand(messages,modeService);
 
         setExecutor("lobby",lobbyCommand);
         setExecutor("queue",queueCommand);
@@ -180,6 +190,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         setExecutor("spectate",spectateCommand);
         setExecutor("spawn",spawnCommand);
         setExecutor("hide",hideCommand);
+        setExecutor("fly",flyCommand);
 
         PluginCommand queue = getCommand("queue");
         if (queue != null) {
@@ -233,6 +244,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             worldService.reload(newConfig);
             worldService.applyOnServerStart();
             visibilityService.reload(newConfig);
+            modeService.reload(newConfig);
             sessionService.reload(newConfig);
             menuService.reload(newConfig);
             playerListener.reload(newConfig);

@@ -26,6 +26,14 @@ public final class LobbyConfig {
     private boolean safeZoneEnabled;
     private double safeZoneRadius;
     private double safeZoneMinY;
+    private boolean gamemodeEnabled;
+    private String gamemodeMode;
+    private boolean gamemodeAdminBypass;
+    private String gamemodeBypassPermission;
+    private int gamemodeCheckSeconds;
+    private boolean flyEnabled;
+    private String flyPermission;
+    private boolean flyAllowInAdventure;
     private boolean fixedTimeEnabled;
     private int fixedTime;
     private boolean disableWeatherCycle;
@@ -38,8 +46,6 @@ public final class LobbyConfig {
     private boolean clearInventoryOnJoin;
     private boolean healOnJoin;
     private boolean giveItemsOnJoin;
-    private String gameMode;
-    private boolean allowFlight;
 
     private boolean protectBlockBreak;
     private boolean protectBlockPlace;
@@ -48,6 +54,7 @@ public final class LobbyConfig {
     private boolean protectHunger;
     private boolean protectWeather;
     private boolean protectPvp;
+    private boolean protectionAdminBypass;
 
     private boolean queuePermissionRequired;
 
@@ -111,6 +118,24 @@ public final class LobbyConfig {
         this.safeZoneEnabled = config.getBoolean("spawn.safe-zone.enabled",true);
         this.safeZoneRadius = Math.max(0.0D,getDouble(config,"spawn.safe-zone.radius",100.0D));
         this.safeZoneMinY = getDouble(config,"spawn.safe-zone.min-y",0.0D);
+        this.gamemodeEnabled = config.getBoolean("gamemode.enabled",true);
+        String configuredMode = trim(config.getString("gamemode.mode",
+                config.getString("lobby.game-mode","ADVENTURE")));
+        this.gamemodeMode = configuredMode.isEmpty() ? "ADVENTURE" : configuredMode.toUpperCase(Locale.ROOT);
+        this.gamemodeAdminBypass = config.getBoolean("gamemode.admin-bypass",true);
+        this.gamemodeBypassPermission = trim(config.getString("gamemode.bypass-permission",
+                LobbyPermissions.ADMIN));
+        if (this.gamemodeBypassPermission.isEmpty()) {
+            this.gamemodeBypassPermission = LobbyPermissions.ADMIN;
+        }
+        this.gamemodeCheckSeconds = Math.max(1,Math.min(3600,
+                config.getInt("gamemode.check-interval-seconds",5)));
+        this.flyEnabled = config.getBoolean("fly.enabled",true);
+        this.flyPermission = trim(config.getString("fly.permission",LobbyPermissions.FLY));
+        if (this.flyPermission.isEmpty()) {
+            this.flyPermission = LobbyPermissions.FLY;
+        }
+        this.flyAllowInAdventure = config.getBoolean("fly.allow-in-adventure",true);
         this.fixedTimeEnabled = config.getBoolean("world.fixed-time.enabled",true);
         this.fixedTime = normalizeTime(config.getInt("world.fixed-time.time",6000));
         this.disableWeatherCycle = config.getBoolean("world.weather.disable-weather-cycle",false);
@@ -126,8 +151,6 @@ public final class LobbyConfig {
         this.clearInventoryOnJoin = config.getBoolean("lobby.clear-inventory-on-join",true);
         this.healOnJoin = config.getBoolean("lobby.heal-on-join",true);
         this.giveItemsOnJoin = config.getBoolean("lobby.give-items-on-join",true);
-        this.gameMode = trim(config.getString("lobby.game-mode","ADVENTURE")).toUpperCase(Locale.ROOT);
-        this.allowFlight = config.getBoolean("lobby.allow-flight",false);
         this.protectBlockBreak = config.getBoolean("lobby.protection.block-break",true);
         this.protectBlockPlace = config.getBoolean("lobby.protection.block-place",true);
         this.protectItemDrop = config.getBoolean("lobby.protection.item-drop",true);
@@ -135,6 +158,7 @@ public final class LobbyConfig {
         this.protectHunger = config.getBoolean("lobby.protection.hunger",true);
         this.protectWeather = config.getBoolean("lobby.protection.weather",true);
         this.protectPvp = config.getBoolean("lobby.protection.pvp",true);
+        this.protectionAdminBypass = config.getBoolean("lobby.protection.admin-bypass",true);
 
         this.queuePermissionRequired = config.getBoolean("queue.permission-required",false);
         this.roomRefreshSeconds = Math.max(0,config.getInt("rooms.refresh-interval-seconds",5));
@@ -333,6 +357,38 @@ public final class LobbyConfig {
         return safeZoneMinY;
     }
 
+    public boolean isGamemodeEnabled() {
+        return gamemodeEnabled;
+    }
+
+    public String getGamemodeMode() {
+        return gamemodeMode;
+    }
+
+    public boolean isGamemodeAdminBypass() {
+        return gamemodeAdminBypass;
+    }
+
+    public String getGamemodeBypassPermission() {
+        return gamemodeBypassPermission;
+    }
+
+    public int getGamemodeCheckSeconds() {
+        return gamemodeCheckSeconds;
+    }
+
+    public boolean isFlyEnabled() {
+        return flyEnabled;
+    }
+
+    public String getFlyPermission() {
+        return flyPermission;
+    }
+
+    public boolean isFlyAllowInAdventure() {
+        return flyAllowInAdventure;
+    }
+
     public boolean isFixedTimeEnabled() {
         return fixedTimeEnabled;
     }
@@ -381,14 +437,6 @@ public final class LobbyConfig {
         return giveItemsOnJoin;
     }
 
-    public String getGameMode() {
-        return gameMode;
-    }
-
-    public boolean isAllowFlight() {
-        return allowFlight;
-    }
-
     public boolean isProtectBlockBreak() {
         return protectBlockBreak;
     }
@@ -415,6 +463,10 @@ public final class LobbyConfig {
 
     public boolean isProtectPvp() {
         return protectPvp;
+    }
+
+    public boolean isProtectionAdminBypass() {
+        return protectionAdminBypass;
     }
 
     public boolean isQueuePermissionRequired() {

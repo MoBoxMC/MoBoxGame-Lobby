@@ -9,6 +9,7 @@ public final class LobbyPermissions {
     public static final String USE = "moboxgame.lobby.use";
     public static final String SPECTATE = "moboxgame.lobby.spectate";
     public static final String HIDE = "moboxgame.lobby.hide";
+    public static final String FLY = "moboxgame.lobby.fly";
     public static final String ADMIN = "moboxgame.lobby.admin";
     public static final String QUEUE_PREFIX = "moboxgame.lobby.queue.";
 

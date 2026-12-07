@@ -19,6 +19,7 @@ import org.bukkit.inventory.ItemStack;
 import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibTask;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
@@ -26,6 +27,7 @@ import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+import org.moboxmc.MoBoxGame.Lobby.Session.LobbyModeService;
 import org.moboxmc.MoBoxGame.Lobby.Session.PlayerVisibilityService;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
 import org.moboxmc.MoBoxGame.Lobby.World.LobbyWorldService;
@@ -46,6 +48,7 @@ public final class LobbyPlayerListener implements Listener {
     private final RoomService roomService;
     private final LobbyWorldService worldService;
     private final PlayerVisibilityService visibilityService;
+    private final LobbyModeService modeService;
     private final List<LibTask> pendingTasks;
     private volatile LobbyConfig config;
 
@@ -56,6 +59,7 @@ public final class LobbyPlayerListener implements Listener {
                                RoomService roomService,
                                LobbyWorldService worldService,
                                PlayerVisibilityService visibilityService,
+                               LobbyModeService modeService,
                                LobbyConfig config) {
         this.lib = lib;
         this.messages = messages;
@@ -66,6 +70,7 @@ public final class LobbyPlayerListener implements Listener {
         this.roomService = roomService;
         this.worldService = worldService;
         this.visibilityService = visibilityService;
+        this.modeService = modeService;
         this.pendingTasks = new ArrayList<LibTask>();
         this.config = config;
     }
@@ -109,6 +114,7 @@ public final class LobbyPlayerListener implements Listener {
                 }
                 worldService.applyOnPlayerJoin(player);
                 visibilityService.applyOnJoin(player);
+                modeService.applyOnJoin(player);
             }
         },1L);
         schedule(new Runnable() {
@@ -140,6 +146,7 @@ public final class LobbyPlayerListener implements Listener {
         Player player = event.getPlayer();
         queueService.onQuit(player.getUniqueId());
         visibilityService.onQuit(player.getUniqueId());
+        modeService.onQuit(player.getUniqueId());
         profileService.remove(player.getUniqueId());
     }
 
@@ -154,6 +161,7 @@ public final class LobbyPlayerListener implements Listener {
                     if (config.isGiveItemsOnJoin()) {
                         sessionService.giveLobbyItems(player);
                     }
+                    modeService.applyOnRespawn(player);
                 }
             }
         },1L);
@@ -199,14 +207,14 @@ public final class LobbyPlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBlockBreak(BlockBreakEvent event) {
-        if (config.isProtectBlockBreak()) {
+        if (config.isProtectBlockBreak() && !canBypassBlockProtection(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBlockPlace(BlockPlaceEvent event) {
-        if (config.isProtectBlockPlace()) {
+        if (config.isProtectBlockPlace() && !canBypassBlockProtection(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -298,6 +306,11 @@ public final class LobbyPlayerListener implements Listener {
         boolean hidden = visibilityService.toggle(player);
         player.sendMessage(LobbyText.prefixed(messages,hidden ? "hide.hidden" : "hide.shown"));
         sessionService.giveLobbyItems(player);
+    }
+
+    private boolean canBypassBlockProtection(Player player) {
+        return player != null && config.isProtectionAdminBypass()
+                && player.hasPermission(LobbyPermissions.ADMIN);
     }
 
     private boolean matches(LobbyConfig snapshot, String itemId, int slot) {

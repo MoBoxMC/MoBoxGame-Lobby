@@ -1,7 +1,6 @@
 package org.moboxmc.MoBoxGame.Lobby.Session;
 
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -20,7 +19,6 @@ import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
 import org.moboxmc.MoBoxGame.Lobby.Util.MaterialUtil;
 
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -64,8 +62,6 @@ public final class LobbySessionService {
             player.getInventory().clear();
             player.getInventory().setArmorContents(new ItemStack[] { null, null, null, null });
         }
-        applyGameMode(player,snapshot.getGameMode());
-        player.setAllowFlight(snapshot.isAllowFlight());
         if (snapshot.isHealOnJoin()) {
             player.setHealth(player.getMaxHealth());
             player.setFoodLevel(20);
@@ -196,11 +192,4 @@ public final class LobbySessionService {
         return placeholders;
     }
 
-    private void applyGameMode(Player player, String gameMode) {
-        try {
-            player.setGameMode(GameMode.valueOf(gameMode.toUpperCase(Locale.ROOT)));
-        } catch (RuntimeException ignored) {
-            player.setGameMode(GameMode.ADVENTURE);
-        }
-    }
 }

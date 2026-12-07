@@ -43,6 +43,15 @@ menu:
     - "&7Proxy 尚未同步到该游戏的房间"
     - "&8请稍后重新打开菜单"
 
+#大厅飞行
+fly:
+  enabled: "&a已开启大厅飞行"
+  disabled-state: "&7已关闭大厅飞行"
+  disabled: "&c大厅飞行功能未启用"
+  no-permission: "&c你没有大厅飞行权限"
+  only-lobby: "&c大厅飞行只在大厅世界可用"
+  mode-disabled: "&c当前游戏模式不允许飞行"
+
 #隐藏其他玩家
 hide:
   hidden: "&7已隐藏其他玩家"

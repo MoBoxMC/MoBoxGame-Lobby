@@ -103,6 +103,35 @@ queue:
   #开启后只检查大厅配置中的权限，不影响 VIP 优先队列或 Proxy 权限判断
   permission-required: false
 
+#大厅游戏模式
+gamemode:
+  #是否强制大厅玩家使用指定游戏模式
+  enabled: true
+
+  #非绕过玩家使用的游戏模式
+  mode: "ADVENTURE"
+
+  #是否允许拥有 bypass-permission 的玩家保留自己的游戏模式
+  admin-bypass: true
+
+  #绕过强制游戏模式所需的权限
+  #默认与大厅管理员权限一致
+  bypass-permission: "moboxgame.lobby.admin"
+
+  #周期检查游戏模式的间隔，单位秒
+  check-interval-seconds: 5
+
+#大厅飞行
+fly:
+  #是否启用 /fly 和飞行权限
+  enabled: true
+
+  #允许切换飞行的权限节点
+  permission: "moboxgame.lobby.fly"
+
+  #冒险模式下是否允许飞行
+  allow-in-adventure: true
+
 #大厅基础行为
 lobby:
   #玩家加入时传送到出生点
@@ -116,13 +145,6 @@ lobby:
 
   #玩家加入时给予大厅基础物品
   give-items-on-join: true
-
-  #大厅游戏模式：SURVIVAL、CREATIVE、ADVENTURE、SPECTATOR
-  #1.8.8 服务端支持前四种；SPECTATOR 也可用，但建议使用 ADVENTURE
-  game-mode: "ADVENTURE"
-
-  #是否允许大厅内飞行
-  allow-flight: false
 
   #大厅保护开关
   protection:
@@ -142,6 +164,9 @@ lobby:
     #禁止玩家对玩家伤害
     #默认开启，只作用于大厅世界；与全局 damage 开关兼容
     pvp: true
+
+    #是否允许拥有 moboxgame.lobby.admin 的玩家绕过方块破坏/放置保护
+    admin-bypass: true
 
     #禁止饥饿值下降
     hunger: true

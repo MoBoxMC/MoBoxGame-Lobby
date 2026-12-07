@@ -33,6 +33,10 @@ commands:
     usage: /hide
     aliases: [hideplayers, h]
     permission: moboxgame.lobby.hide
+  fly:
+    description: 切换大厅飞行
+    usage: /fly
+    permission: moboxgame.lobby.fly
 
 permissions:
   moboxgame.lobby.use:
@@ -44,6 +48,9 @@ permissions:
   moboxgame.lobby.hide:
     description: 允许隐藏或显示其他玩家
     default: true
+  moboxgame.lobby.fly:
+    description: 允许切换大厅飞行
+    default: false
   moboxgame.lobby.queue.hunter:
     description: 允许加入猎人游戏队列
     default: true
