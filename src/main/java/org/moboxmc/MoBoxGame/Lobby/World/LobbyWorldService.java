@@ -47,6 +47,11 @@ public final class LobbyWorldService {
         apply(this.activeWorld);
     }
 
+    public World getLobbyWorld() {
+        World world = this.activeWorld;
+        return world == null ? resolveLobbyWorld(null) : world;
+    }
+
     public boolean isLobbyWorld(World world) {
         return world != null && world.equals(this.activeWorld);
     }

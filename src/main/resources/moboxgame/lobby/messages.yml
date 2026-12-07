@@ -43,6 +43,12 @@ menu:
     - "&7Proxy 尚未同步到该游戏的房间"
     - "&8请稍后重新打开菜单"
 
+#NPC 交互
+npc:
+  no-permission: "&c你没有使用这个 NPC 的权限"
+  cooldown: "&e{npc} 操作太快，请 {seconds} 秒后再试"
+  command-failed: "&c{npc} 的绑定指令执行失败"
+
 #大厅飞行
 fly:
   enabled: "&a已开启大厅飞行"

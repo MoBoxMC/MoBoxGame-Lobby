@@ -57,6 +57,10 @@ public final class LobbyConfig {
     private boolean protectionAdminBypass;
 
     private boolean queuePermissionRequired;
+    private boolean npcsEnabled;
+    private boolean npcCancelTrade;
+    private long npcCooldownMillis;
+    private final List<NpcDefinition> npcs;
 
     private int roomRefreshSeconds;
     private boolean roomRequestOnJoin;
@@ -90,6 +94,7 @@ public final class LobbyConfig {
         this.gamesById = new LinkedHashMap<String,GameDefinition>();
         this.gamesBySlot = new LinkedHashMap<Integer,GameDefinition>();
         this.vipPermissions = new ArrayList<String>();
+        this.npcs = new ArrayList<NpcDefinition>();
     }
 
     /**
@@ -161,6 +166,10 @@ public final class LobbyConfig {
         this.protectionAdminBypass = config.getBoolean("lobby.protection.admin-bypass",true);
 
         this.queuePermissionRequired = config.getBoolean("queue.permission-required",false);
+        this.npcsEnabled = config.getBoolean("npcs.enabled",true);
+        this.npcCancelTrade = config.getBoolean("npcs.cancel-trade",true);
+        this.npcCooldownMillis = Math.max(0L,config.getLong("npcs.cooldown-millis",1000L));
+        loadNpcs(config);
         this.roomRefreshSeconds = Math.max(0,config.getInt("rooms.refresh-interval-seconds",5));
         this.roomRequestOnJoin = config.getBoolean("rooms.request-on-join",true);
         this.roomRefreshOpenMenus = config.getBoolean("rooms.refresh-open-menus",true);
@@ -209,6 +218,35 @@ public final class LobbyConfig {
         this.levelUnavailableLabel = trim(config.getString("level.unavailable-label","未接入"));
         if (this.levelUnavailableLabel.isEmpty()) {
             this.levelUnavailableLabel = "未接入";
+        }
+    }
+
+    private void loadNpcs(Config config) {
+        this.npcs.clear();
+        Map<String,Object> rawNpcs = config.getSection("npcs.entries").asMap();
+        for (Map.Entry<String,Object> entry : rawNpcs.entrySet()) {
+            String id = entry.getKey();
+            if (id == null || !(entry.getValue() instanceof Map)) {
+                continue;
+            }
+            String basePath = "npcs.entries." + id;
+            String customName = config.getString(basePath + ".custom-name","");
+            if (customName == null || customName.isEmpty()) {
+                continue;
+            }
+            this.npcs.add(new NpcDefinition(
+                    id,
+                    trim(config.getString(basePath + ".entity-type","VILLAGER")),
+                    customName,
+                    trim(config.getString(basePath + ".display-name",id)),
+                    trim(config.getString(basePath + ".command","")),
+                    trim(config.getString(basePath + ".permission","")),
+                    config.getBoolean(basePath + ".enabled",true),
+                    trim(config.getString(basePath + ".world","")),
+                    getDouble(config,basePath + ".x",0.0D),
+                    getDouble(config,basePath + ".y",0.0D),
+                    getDouble(config,basePath + ".z",0.0D),
+                    getDouble(config,basePath + ".match-radius",0.0D)));
         }
     }
 
@@ -471,6 +509,22 @@ public final class LobbyConfig {
 
     public boolean isQueuePermissionRequired() {
         return queuePermissionRequired;
+    }
+
+    public boolean isNpcsEnabled() {
+        return npcsEnabled;
+    }
+
+    public boolean isNpcCancelTrade() {
+        return npcCancelTrade;
+    }
+
+    public long getNpcCooldownMillis() {
+        return npcCooldownMillis;
+    }
+
+    public List<NpcDefinition> getNpcs() {
+        return Collections.unmodifiableList(npcs);
     }
 
     public int getRoomRefreshSeconds() {

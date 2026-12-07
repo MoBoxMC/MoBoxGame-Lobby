@@ -71,6 +71,10 @@ plugins/
 | `fly.enabled` | 是否启用 `/fly` |
 | `fly.permission` | 飞行切换权限，默认 `moboxgame.lobby.fly` |
 | `fly.allow-in-adventure` | 冒险模式下是否允许飞行 |
+| `npcs.enabled` | 是否启用 NPC 右键绑定 |
+| `npcs.cancel-trade` | 是否取消配置 NPC 的交易/原版交互 |
+| `npcs.cooldown-millis` | 同一玩家重复右键同一 NPC 的冷却 |
+| `npcs.entries` | NPC 类型、名称、坐标半径、命令和权限 |
 | `lobby` | 加入时传送、清空背包、游戏模式和保护开关 |
 | `lobby.protection.pvp` | 是否禁止大厅世界玩家对玩家伤害，默认开启 |
 | `lobby.protection.admin-bypass` | 是否允许管理员绕过方块破坏/放置保护 |
@@ -178,6 +182,33 @@ plugins/
 排队后，Lobby 会显示 Proxy 返回的队列位置、状态和预计等待时间。收到预约或传送结果后，会显示相应提示。
 
 `queue.permission-required` 默认关闭，所有玩家会直接把排队请求发送给 Proxy。开启后才检查 `menu.games.<游戏ID>.queue-permission`；不会改变 VIP 优先队列或 Proxy 端权限判断。
+
+## NPC 使用
+
+NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生成或修改地图。
+
+- 默认使用 `VILLAGER` 实体。
+- 通过实体类型、CustomName、世界及可选坐标半径匹配。配置可使用 `§` 颜色字符串；地图中的 JSON 文本组件 CustomName 也会按文本内容匹配。
+- 右键时取消村民交易和原版交互。
+- 有绑定命令时以玩家身份执行，不带前导 `/` 也可以。
+- 每个 NPC 可配置独立权限。
+- 同一玩家重复右键同一 NPC 受 `npcs.cooldown-millis` 限制。
+- NPC 受到攻击会保持无敌，不掉血、不死亡。
+
+默认 8 个 NPC 的推荐绑定：
+
+| NPC | CustomName | 坐标 | 绑定命令 |
+|---|---|---|---|
+| 生存服 | `§a生存服` | `-12,100.5,-38` | `queue survival` |
+| 塔科夫 | `§6塔科夫` | `-10,100.5,-38` | `queue tarkov` |
+| 猎人游戏 | `§a猎人游戏` | `8,100.5,-38` | `queue hunter` |
+| 死亡交换 | `§d死亡交换` | `10,100.5,-38` | `queue deathswap` |
+| 起床战争 | `§e起床战争` | `12,100.5,-38` | `queue bedwars` |
+| 木屋村 | `§6木屋村` | `-64,105.5,-34` | 留空 |
+| 农场村 | `§a农场村` | `69,106.5,-25` | 留空 |
+| 石井村 | `§b石井村` | `-91,105.5,-35` | 留空 |
+
+村庄 NPC 可改为 `lobby menu`，但该命令需要管理员权限。NPC 的 `match-radius` 可用 1.8 至 2.0 的半径区分相邻同名实体。
 
 ## 游戏模式与飞行
 
@@ -291,6 +322,14 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 ### 修改 `server-id` 后没有生效
 
 `server-id` 修改后需要重启服务端。Proxy 中的大厅服务器名也必须保持一致。
+
+### NPC 右键没有反应
+
+检查 `npcs.enabled`、实体类型、CustomName 是否完全一致，以及 `world`、`x/y/z` 和 `match-radius`。同名 NPC 建议使用坐标半径区分。
+
+### NPC 交易仍然打开
+
+保持 `npcs.cancel-trade: true`。若使用其他 NPC 插件打开商店，应保证它在 Lobby 的 `PlayerInteractEntityEvent` 之后不再打开交易界面。
 
 ### 普通玩家不是冒险模式
 

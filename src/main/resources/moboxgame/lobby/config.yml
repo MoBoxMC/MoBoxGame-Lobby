@@ -96,6 +96,127 @@ hide:
       - ""
       - "&8右键切换隐藏/显示"
 
+#NPC 右键绑定
+#NPC 实体必须已经存在于地图中；本模块不生成或修改区块
+npcs:
+  #是否启用 NPC 交互
+  enabled: true
+
+  #是否取消配置 NPC 的村民交易/原版交互
+  cancel-trade: true
+
+  #同一玩家重复右键同一 NPC 的冷却时间，单位毫秒
+  cooldown-millis: 1000
+
+  #NPC 绑定列表
+  #world 留空表示当前大厅世界
+  #match-radius > 0 时，会同时校验 NPC 与配置坐标的距离，避免同名实体误触
+  entries:
+    main_survival:
+      entity-type: "VILLAGER"
+      custom-name: "§a生存服"
+      display-name: "生存服"
+      command: "queue survival"
+      permission: ""
+      enabled: true
+      world: ""
+      x: -12.0
+      y: 100.5
+      z: -38.0
+      match-radius: 1.8
+
+    main_tarkov:
+      entity-type: "VILLAGER"
+      custom-name: "§6塔科夫"
+      display-name: "塔科夫"
+      command: "queue tarkov"
+      permission: ""
+      enabled: true
+      world: ""
+      x: -10.0
+      y: 100.5
+      z: -38.0
+      match-radius: 1.8
+
+    main_hunter:
+      entity-type: "VILLAGER"
+      custom-name: "§a猎人游戏"
+      display-name: "猎人游戏"
+      command: "queue hunter"
+      permission: ""
+      enabled: true
+      world: ""
+      x: 8.0
+      y: 100.5
+      z: -38.0
+      match-radius: 1.8
+
+    main_deathswap:
+      entity-type: "VILLAGER"
+      custom-name: "§d死亡交换"
+      display-name: "死亡交换"
+      command: "queue deathswap"
+      permission: ""
+      enabled: true
+      world: ""
+      x: 10.0
+      y: 100.5
+      z: -38.0
+      match-radius: 1.8
+
+    main_bedwars:
+      entity-type: "VILLAGER"
+      custom-name: "§e起床战争"
+      display-name: "起床战争"
+      command: "queue bedwars"
+      permission: ""
+      enabled: true
+      world: ""
+      x: 12.0
+      y: 100.5
+      z: -38.0
+      match-radius: 1.8
+
+    village_wood:
+      entity-type: "VILLAGER"
+      custom-name: "§6木屋村"
+      display-name: "木屋村"
+      #村庄 NPC 可留空，或改成 "lobby menu"（需要管理员权限）
+      command: ""
+      permission: ""
+      enabled: true
+      world: ""
+      x: -64.0
+      y: 105.5
+      z: -34.0
+      match-radius: 2.0
+
+    village_farm:
+      entity-type: "VILLAGER"
+      custom-name: "§a农场村"
+      display-name: "农场村"
+      command: ""
+      permission: ""
+      enabled: true
+      world: ""
+      x: 69.0
+      y: 106.5
+      z: -25.0
+      match-radius: 2.0
+
+    village_stone:
+      entity-type: "VILLAGER"
+      custom-name: "§b石井村"
+      display-name: "石井村"
+      command: ""
+      permission: ""
+      enabled: true
+      world: ""
+      x: -91.0
+      y: 105.5
+      z: -35.0
+      match-radius: 2.0
+
 #游戏队列
 queue:
   #是否要求玩家拥有游戏入口配置的 queue-permission

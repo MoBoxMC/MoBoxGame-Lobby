@@ -25,10 +25,12 @@ import org.moboxmc.MoBoxGame.Lobby.Command.SpectateCommand;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Listener.LobbyPlayerListener;
 import org.moboxmc.MoBoxGame.Lobby.Listener.MenuListener;
+import org.moboxmc.MoBoxGame.Lobby.Listener.NpcListener;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
 import org.moboxmc.MoBoxGame.Lobby.Message.LobbyMessageService;
 import org.moboxmc.MoBoxGame.Lobby.Network.LobbyMessageHandler;
 import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
+import org.moboxmc.MoBoxGame.Lobby.Npc.NpcService;
 import org.moboxmc.MoBoxGame.Lobby.Profile.LobbyProfile;
 import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
@@ -64,6 +66,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private PlayerVisibilityService visibilityService;
     private LobbyModeService modeService;
     private LobbyWorldService worldService;
+    private NpcService npcService;
     private MenuService menuService;
     private LobbyMessageHandler messageHandler;
 
@@ -103,6 +106,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             queueService = new QueueService(lib,messages,networkService,profileService,loadedConfig);
             roomService = new RoomService(messages,networkService,roomCache,queueService,loadedConfig);
             worldService = new LobbyWorldService(lib,loadedConfig);
+            npcService = new NpcService(lib,messages,worldService,loadedConfig);
             visibilityService = new PlayerVisibilityService(lib,worldService,loadedConfig);
             modeService = new LobbyModeService(lib,worldService,loadedConfig);
             sessionService = new LobbySessionService(lib,messages,networkService,profileService,queueService,
@@ -113,6 +117,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
 
             registerProtocol();
             worldService.applyOnServerStart();
+            npcService.start();
             registerListeners();
             visibilityService.start();
             modeService.start();
@@ -171,6 +176,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
                 queueService,roomService,worldService,visibilityService,modeService,lobbyConfig);
         Bukkit.getPluginManager().registerEvents(playerListener,this);
         Bukkit.getPluginManager().registerEvents(new MenuListener(menuService),this);
+        Bukkit.getPluginManager().registerEvents(new NpcListener(npcService),this);
     }
 
     private void registerCommands() {
@@ -243,6 +249,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             roomService.reload(newConfig);
             worldService.reload(newConfig);
             worldService.applyOnServerStart();
+            npcService.reload(newConfig);
             visibilityService.reload(newConfig);
             modeService.reload(newConfig);
             sessionService.reload(newConfig);

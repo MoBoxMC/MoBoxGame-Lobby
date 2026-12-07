@@ -56,6 +56,13 @@ public class LobbyConfigTest {
         assertEquals("moboxgame.lobby.fly",config.getFlyPermission());
         assertTrue(config.isFlyAllowInAdventure());
         assertTrue(config.isProtectionAdminBypass());
+        assertTrue(config.isNpcsEnabled());
+        assertTrue(config.isNpcCancelTrade());
+        assertEquals(1000L,config.getNpcCooldownMillis());
+        assertEquals(8,config.getNpcs().size());
+        assertEquals("queue survival",findNpc(config,"main_survival").getCommand());
+        assertEquals("",findNpc(config,"village_wood").getCommand());
+        assertEquals(1.8D,findNpc(config,"main_survival").getMatchRadius(),0.0001D);
         assertNotNull(service.getMessages().getString("queue.joined",""));
     }
 
@@ -112,6 +119,15 @@ public class LobbyConfigTest {
         assertFalse(config.getHideItem().isEnabled());
         assertEquals(6,config.getHideItem().getSlot());
         assertFalse(config.isProtectPvp());
+    }
+
+    private NpcDefinition findNpc(LobbyConfig config, String id) {
+        for (NpcDefinition npc : config.getNpcs()) {
+            if (id.equals(npc.getId())) {
+                return npc;
+            }
+        }
+        return null;
     }
 
     @Test
