@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -24,6 +25,10 @@ public class LobbyConfigTest {
         config.reload(service.getConfig());
 
         assertEquals("lobby-01",config.getServerId());
+        assertTrue(config.isFixedTimeEnabled());
+        assertEquals(6000,config.getFixedTime());
+        assertFalse(config.isDisableWeatherCycle());
+        assertFalse(config.isClearWeather());
         assertEquals(3,config.getGames().size());
         assertNotNull(config.getGame("bedwars"));
         assertEquals(15,config.getGame("bedwars").getMenuItem().getSlot());
@@ -33,6 +38,31 @@ public class LobbyConfigTest {
         assertEquals(3,config.getVipPermissions().size());
         assertTrue(config.isVipUseApi());
         assertNotNull(service.getMessages().getString("queue.joined",""));
+    }
+
+    @Test
+    public void supportsCustomFixedTimeSettings() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        root.put("server-id","lobby-02");
+        Map<String,Object> world = new LinkedHashMap<String,Object>();
+        Map<String,Object> fixedTime = new LinkedHashMap<String,Object>();
+        fixedTime.put("enabled",Boolean.FALSE);
+        fixedTime.put("time",Integer.valueOf(18000));
+        world.put("fixed-time",fixedTime);
+        Map<String,Object> weather = new LinkedHashMap<String,Object>();
+        weather.put("disable-weather-cycle",Boolean.TRUE);
+        weather.put("clear",Boolean.TRUE);
+        world.put("weather",weather);
+        root.put("world",world);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertEquals("lobby-02",config.getServerId());
+        assertFalse(config.isFixedTimeEnabled());
+        assertEquals(18000,config.getFixedTime());
+        assertTrue(config.isDisableWeatherCycle());
+        assertTrue(config.isClearWeather());
     }
 
     @Test

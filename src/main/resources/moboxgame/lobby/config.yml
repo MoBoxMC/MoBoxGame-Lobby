@@ -35,6 +35,28 @@ spawn:
   yaw: 0.0
   pitch: 0.0
 
+#大厅世界时间与天气
+#只作用于大厅出生点世界，不会遍历或修改其他世界
+world:
+  #固定世界时间
+  fixed-time:
+    #是否启用固定时间；启用时同时关闭该世界的昼夜循环
+    enabled: true
+
+    #Minecraft 一日时间刻，0-23999
+    #6000 为正午，18000 为午夜
+    time: 6000
+
+  #可选天气策略；默认不强制修改未开启的天气行为
+  weather:
+    #是否关闭大厅世界的天气变化
+    #关闭后仍可通过 lobby.protection.weather 阻止降雨事件
+    disable-weather-cycle: false
+
+    #是否在启用、重载和玩家加入时强制保持晴天
+    #默认 false，避免影响已有天气设置
+    clear: false
+
 #大厅基础行为
 lobby:
   #玩家加入时传送到出生点

@@ -23,6 +23,10 @@ public final class LobbyConfig {
     private String messagesFile;
 
     private SpawnPoint spawn;
+    private boolean fixedTimeEnabled;
+    private int fixedTime;
+    private boolean disableWeatherCycle;
+    private boolean clearWeather;
     private boolean teleportOnJoin;
     private boolean clearInventoryOnJoin;
     private boolean healOnJoin;
@@ -94,6 +98,10 @@ public final class LobbyConfig {
                 (float) getDouble(config,"spawn.yaw",0.0D),
                 (float) getDouble(config,"spawn.pitch",0.0D));
 
+        this.fixedTimeEnabled = config.getBoolean("world.fixed-time.enabled",true);
+        this.fixedTime = normalizeTime(config.getInt("world.fixed-time.time",6000));
+        this.disableWeatherCycle = config.getBoolean("world.weather.disable-weather-cycle",false);
+        this.clearWeather = config.getBoolean("world.weather.clear",false);
         this.teleportOnJoin = config.getBoolean("lobby.teleport-on-join",true);
         this.clearInventoryOnJoin = config.getBoolean("lobby.clear-inventory-on-join",true);
         this.healOnJoin = config.getBoolean("lobby.heal-on-join",true);
@@ -234,6 +242,11 @@ public final class LobbyConfig {
         return configured;
     }
 
+    private int normalizeTime(int time) {
+        int normalized = time % 24000;
+        return normalized < 0 ? normalized + 24000 : normalized;
+    }
+
     private double getDouble(Config config, String path, double defaultValue) {
         Object value = config.get(path);
         if (value instanceof Number) {
@@ -279,6 +292,22 @@ public final class LobbyConfig {
 
     public SpawnPoint getSpawn() {
         return spawn;
+    }
+
+    public boolean isFixedTimeEnabled() {
+        return fixedTimeEnabled;
+    }
+
+    public int getFixedTime() {
+        return fixedTime;
+    }
+
+    public boolean isDisableWeatherCycle() {
+        return disableWeatherCycle;
+    }
+
+    public boolean isClearWeather() {
+        return clearWeather;
     }
 
     public boolean isTeleportOnJoin() {

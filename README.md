@@ -51,6 +51,10 @@ plugins/
 | `config-version` | 配置结构版本 |
 | `server-id` | 当前大厅服务器 ID，必须与 Proxy 配置一致 |
 | `spawn` | 大厅出生点世界、坐标和朝向 |
+| `world.fixed-time.enabled` | 是否固定大厅世界时间，默认启用 |
+| `world.fixed-time.time` | 固定时间刻，默认 `6000`，即正午 |
+| `world.weather.disable-weather-cycle` | 是否关闭大厅世界天气变化，默认关闭 |
+| `world.weather.clear` | 是否保持大厅世界晴天，默认关闭 |
 | `lobby` | 加入时传送、清空背包、游戏模式和保护开关 |
 | `lobby.inventory` | 五个大厅基础物品的槽位、材料、名称和 Lore |
 | `rooms` | 房间列表刷新间隔和菜单刷新行为 |
@@ -64,6 +68,35 @@ plugins/
 ### messages.yml
 
 所有玩家提示、菜单标题、房间状态、队列状态和管理命令帮助都在 `messages.yml` 中维护。支持 `&颜色代码` 和 `{name}` 命名占位符。
+
+## 大厅时间与天气
+
+### 固定时间
+
+`world.fixed-time.enabled` 默认为 `true`，`world.fixed-time.time` 默认为 `6000`（正午）。
+
+启用后：
+
+- 在插件启用、配置重载和玩家加入时设置大厅世界时间。
+- 同时关闭大厅世界的 `doDaylightCycle`。
+- 只处理大厅出生点所在世界；未配置出生点时只处理插件启动时选定的第一个已加载世界。
+- 不会遍历或修改服务器上的其他世界。
+
+`world.fixed-time.time` 使用 Minecraft 时间刻：
+
+- `0`：清晨
+- `6000`：正午
+- `12000`：傍晚
+- `18000`：午夜
+
+### 天气
+
+天气强制选项默认关闭，不会主动修改已有天气：
+
+- `world.weather.disable-weather-cycle: true`：关闭大厅世界的天气变化。
+- `world.weather.clear: true`：在启用、重载和玩家加入时保持大厅世界晴天。
+
+现有 `lobby.protection.weather` 默认开启，只阻止大厅世界转为降雨；不会影响其他世界。
 
 ## 菜单使用
 
@@ -198,6 +231,14 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 ### 修改 `server-id` 后没有生效
 
 `server-id` 修改后需要重启服务端。Proxy 中的大厅服务器名也必须保持一致。
+
+### 大厅时间没有变化
+
+检查 `world.fixed-time.enabled` 是否为 `true`，以及 `spawn.world` 是否指向已加载的大厅世界。固定时间只作用于该世界。
+
+### 大厅仍然下雨
+
+如果希望强制晴天，请开启 `world.weather.clear` 或 `world.weather.disable-weather-cycle`。`lobby.protection.weather` 只阻止天气切换，不会清除已经存在的降雨状态。
 
 ### 玩家排队状态异常
 

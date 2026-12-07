@@ -33,6 +33,7 @@ import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomCache;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+import org.moboxmc.MoBoxGame.Lobby.World.LobbyWorldService;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -56,6 +57,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private QueueService queueService;
     private RoomService roomService;
     private LobbySessionService sessionService;
+    private LobbyWorldService worldService;
     private MenuService menuService;
     private LobbyMessageHandler messageHandler;
 
@@ -93,11 +95,13 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             queueService = new QueueService(lib,messages,networkService,profileService,loadedConfig);
             roomService = new RoomService(messages,networkService,roomCache,queueService,loadedConfig);
             sessionService = new LobbySessionService(lib,messages,networkService,profileService,queueService,loadedConfig);
+            worldService = new LobbyWorldService(lib,loadedConfig);
             menuService = new MenuService(lib,messages,networkService,roomCache,roomService,queueService,
                     sessionService,loadedConfig);
             messageHandler = new LobbyMessageHandler(this,lib,queueService,roomCache,menuService,sessionService);
 
             registerProtocol();
+            worldService.applyOnServerStart();
             registerListeners();
             registerCommands();
             restartRoomRefreshTask();
@@ -145,7 +149,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
 
     private void registerListeners() {
         playerListener = new LobbyPlayerListener(lib,menuService,sessionService,profileService,
-                queueService,roomService,lobbyConfig);
+                queueService,roomService,worldService,lobbyConfig);
         Bukkit.getPluginManager().registerEvents(playerListener,this);
         Bukkit.getPluginManager().registerEvents(new MenuListener(menuService),this);
     }
@@ -215,6 +219,8 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             queueService.reload(newConfig);
             roomService.reload(newConfig);
             sessionService.reload(newConfig);
+            worldService.reload(newConfig);
+            worldService.applyOnServerStart();
             menuService.reload(newConfig);
             playerListener.reload(newConfig);
             lobbyCommand.reload(newConfig);

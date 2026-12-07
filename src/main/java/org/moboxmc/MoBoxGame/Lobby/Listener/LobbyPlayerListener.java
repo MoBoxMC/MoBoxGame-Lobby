@@ -24,6 +24,7 @@ import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+import org.moboxmc.MoBoxGame.Lobby.World.LobbyWorldService;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +39,7 @@ public final class LobbyPlayerListener implements Listener {
     private final PlayerProfileService profileService;
     private final QueueService queueService;
     private final RoomService roomService;
+    private final LobbyWorldService worldService;
     private final List<LibTask> pendingTasks;
     private volatile LobbyConfig config;
 
@@ -46,6 +48,7 @@ public final class LobbyPlayerListener implements Listener {
                                PlayerProfileService profileService,
                                QueueService queueService,
                                RoomService roomService,
+                               LobbyWorldService worldService,
                                LobbyConfig config) {
         this.lib = lib;
         this.menuService = menuService;
@@ -53,6 +56,7 @@ public final class LobbyPlayerListener implements Listener {
         this.profileService = profileService;
         this.queueService = queueService;
         this.roomService = roomService;
+        this.worldService = worldService;
         this.pendingTasks = new ArrayList<LibTask>();
         this.config = config;
     }
@@ -94,6 +98,7 @@ public final class LobbyPlayerListener implements Listener {
                 if (!player.isOnline()) {
                     return;
                 }
+                worldService.applyOnPlayerJoin(player);
                 sessionService.applyJoinState(player);
                 if (config.isRoomRequestOnJoin()) {
                     roomService.requestAll(player);
@@ -214,7 +219,8 @@ public final class LobbyPlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onWeather(WeatherChangeEvent event) {
-        if (config.isProtectWeather() && event.toWeatherState()) {
+        if (config.isProtectWeather() && event.toWeatherState()
+                && worldService.isLobbyWorld(event.getWorld())) {
             event.setCancelled(true);
         }
     }
