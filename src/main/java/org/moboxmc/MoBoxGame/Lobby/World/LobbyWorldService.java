@@ -51,6 +51,31 @@ public final class LobbyWorldService {
         return world != null && world.equals(this.activeWorld);
     }
 
+    /**
+     * 判断玩家是否离开大厅安全区。
+     *
+     * 只对当前大厅世界生效；世界边界、重生和跨服传送不会修改其他世界。
+     */
+    public boolean isOutsideSafeZone(Player player) {
+        if (player == null || !config.isSafeZoneEnabled() || !isLobbyWorld(player.getWorld())) {
+            return false;
+        }
+        SpawnPoint spawn = config.getSpawn();
+        World lobbyWorld = resolveLobbyWorld(player);
+        if (lobbyWorld == null || !lobbyWorld.equals(player.getWorld())) {
+            return false;
+        }
+        double spawnX = spawn != null && spawn.isConfigured() && lobbyWorld.getName().equals(spawn.getWorld())
+                ? spawn.getX() : lobbyWorld.getSpawnLocation().getX();
+        double spawnZ = spawn != null && spawn.isConfigured() && lobbyWorld.getName().equals(spawn.getWorld())
+                ? spawn.getZ() : lobbyWorld.getSpawnLocation().getZ();
+        double deltaX = player.getLocation().getX() - spawnX;
+        double deltaZ = player.getLocation().getZ() - spawnZ;
+        double radius = config.getSafeZoneRadius();
+        boolean outsideRadius = deltaX * deltaX + deltaZ * deltaZ > radius * radius;
+        return outsideRadius || player.getLocation().getY() < config.getSafeZoneMinY();
+    }
+
     private World resolveLobbyWorld(Player player) {
         SpawnPoint spawn = config.getSpawn();
         if (spawn != null && spawn.isConfigured()) {

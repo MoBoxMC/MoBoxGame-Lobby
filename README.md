@@ -51,6 +51,10 @@ plugins/
 | `config-version` | 配置结构版本 |
 | `server-id` | 当前大厅服务器 ID，必须与 Proxy 配置一致 |
 | `spawn` | 大厅出生点世界、坐标和朝向 |
+| `spawn.safe-zone.enabled` | 是否启用出生点安全区，默认开启 |
+| `spawn.safe-zone.radius` | 安全区水平半径，默认 `100` 格 |
+| `spawn.safe-zone.min-y` | 最低允许 Y 坐标，默认 `0` |
+| `queue.permission-required` | 是否检查游戏排队权限，默认关闭 |
 | `world.fixed-time.enabled` | 是否固定大厅世界时间，默认启用 |
 | `world.fixed-time.time` | 固定时间刻，默认 `6000`，即正午 |
 | `world.weather.disable-weather-cycle` | 是否关闭大厅世界天气变化，默认关闭 |
@@ -115,6 +119,7 @@ plugins/
 
 - 左键游戏图标：加入该游戏队列。
 - 右键游戏图标：打开该游戏的房间列表。
+- 生存服务器、塔科夫服务器入口显示“筹备中/暂未开放”，点击不会发送排队请求。
 - 玩家资料物品：刷新积分、等级、VIP 和排队信息。
 - 离开队列物品：离开当前游戏队列。
 - 隐藏其他玩家物品：切换大厅其他玩家的实体可见性。
@@ -161,6 +166,8 @@ plugins/
 ```
 
 排队后，Lobby 会显示 Proxy 返回的队列位置、状态和预计等待时间。收到预约或传送结果后，会显示相应提示。
+
+`queue.permission-required` 默认关闭，所有玩家会直接把排队请求发送给 Proxy。开启后才检查 `menu.games.<游戏ID>.queue-permission`；不会改变 VIP 优先队列或 Proxy 端权限判断。
 
 ## 隐藏其他玩家
 
@@ -217,6 +224,8 @@ plugins/
 | `moboxgame.lobby.queue.hunter` | 允许 | 加入猎人游戏队列 |
 | `moboxgame.lobby.queue.deathswap` | 允许 | 加入死亡交换队列 |
 | `moboxgame.lobby.queue.bedwars` | 允许 | 加入起床战争队列 |
+| `moboxgame.lobby.queue.survival` | 禁止 | 生存服务器入口预留权限 |
+| `moboxgame.lobby.queue.tarkov` | 禁止 | 塔科夫服务器入口预留权限 |
 | `moboxgame.lobby.admin` | OP | 使用 `/lobby` 管理命令 |
 
 每个游戏实际使用的排队权限由 `config.yml` 的 `menu.games.<游戏ID>.queue-permission` 指定。上表是默认游戏入口对应的权限。
@@ -273,7 +282,19 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 
 ### 玩家排队状态异常
 
-玩家可先执行 `/queue leave`；管理员可使用 `/lobby queue clear <玩家>` 清理该玩家的本地排队状态。
+玩家可先执行 `/queue leave`；有本地队列时会提示已离开游戏队列和当前没有排队，管理员可使用 `/lobby queue clear <玩家>` 清理该玩家的本地排队状态。
+
+### 总是提示没有排队权限
+
+`queue.permission-required` 默认关闭。若开启，检查 `menu.games.<游戏ID>.queue-permission`；关闭后排队请求会直接发送给 Proxy。
+
+### 离开出生点后被传送回来
+
+`spawn.safe-zone.enabled` 默认开启。离开出生点水平距离超过 `spawn.safe-zone.radius` 或 Y 小于 `spawn.safe-zone.min-y` 时，会返回大厅出生点。
+
+### 生存/塔科夫入口没有反应
+
+两个入口当前为筹备状态，`queue-enabled` 为 `false`，点击不会发送排队请求。后续开放时修改对应游戏入口配置即可。
 
 ### 隐藏其他玩家后 Tab 列表也消失
 

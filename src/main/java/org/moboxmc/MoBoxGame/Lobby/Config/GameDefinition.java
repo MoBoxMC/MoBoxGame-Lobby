@@ -7,13 +7,15 @@ package org.moboxmc.MoBoxGame.Lobby.Config;
  */
 public final class GameDefinition {
     private final String gameId;
+    private final boolean queueEnabled;
     private final String queuePermission;
     private final boolean spectateEnabled;
     private final LobbyMenuItem menuItem;
 
-    public GameDefinition(String gameId, String queuePermission, boolean spectateEnabled,
-                          LobbyMenuItem menuItem) {
+    public GameDefinition(String gameId, boolean queueEnabled, String queuePermission,
+                          boolean spectateEnabled, LobbyMenuItem menuItem) {
         this.gameId = gameId;
+        this.queueEnabled = queueEnabled;
         this.queuePermission = queuePermission;
         this.spectateEnabled = spectateEnabled;
         this.menuItem = menuItem;
@@ -21,6 +23,10 @@ public final class GameDefinition {
 
     public String getGameId() {
         return gameId;
+    }
+
+    public boolean isQueueEnabled() {
+        return queueEnabled;
     }
 
     public String getQueuePermission() {

@@ -207,6 +207,10 @@ public final class MenuService {
                                  ClickType clickType, LobbyConfig snapshot) {
         GameDefinition game = snapshot.getGameBySlot(slot);
         if (game != null) {
+            if (!game.isQueueEnabled()) {
+                player.sendMessage(LobbyText.prefixed(messages,"menu.game-unavailable"));
+                return;
+            }
             if (isRightClick(clickType)) {
                 openRooms(player,game.getGameId());
             } else {

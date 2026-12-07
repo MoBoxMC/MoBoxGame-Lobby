@@ -51,7 +51,12 @@ public final class QueueService {
         if (player == null || game == null) {
             return false;
         }
-        if (game.hasQueuePermission() && !player.hasPermission(game.getQueuePermission())) {
+        if (!game.isQueueEnabled()) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.game-unavailable"));
+            return false;
+        }
+        if (config.isQueuePermissionRequired()
+                && game.hasQueuePermission() && !player.hasPermission(game.getQueuePermission())) {
             player.sendMessage(LobbyText.prefixed(messages,"general.no-permission"));
             return false;
         }
@@ -97,7 +102,7 @@ public final class QueueService {
         QueueEntry entry = entries.remove(player.getUniqueId());
         if (entry == null) {
             if (notify) {
-                player.sendMessage(LobbyText.prefixed(messages,"queue.not-in-queue"));
+                player.sendMessage(LobbyText.prefixed(messages,"queue.empty"));
             }
             return false;
         }
@@ -106,6 +111,7 @@ public final class QueueService {
         }
         if (notify) {
             player.sendMessage(LobbyText.prefixed(messages,"queue.left",entry.getGameId()));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.empty"));
         }
         return true;
     }

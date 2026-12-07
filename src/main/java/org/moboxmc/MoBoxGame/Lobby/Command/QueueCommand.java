@@ -89,7 +89,7 @@ public final class QueueCommand implements CommandExecutor, TabCompleter {
     private void showStatus(Player player) {
         QueueEntry entry = queueService.getEntry(player.getUniqueId());
         if (entry == null) {
-            player.sendMessage(LobbyText.prefixed(messages,"queue.not-in-queue"));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.empty"));
             return;
         }
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();

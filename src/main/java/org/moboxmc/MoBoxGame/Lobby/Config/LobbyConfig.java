@@ -23,6 +23,9 @@ public final class LobbyConfig {
     private String messagesFile;
 
     private SpawnPoint spawn;
+    private boolean safeZoneEnabled;
+    private double safeZoneRadius;
+    private double safeZoneMinY;
     private boolean fixedTimeEnabled;
     private int fixedTime;
     private boolean disableWeatherCycle;
@@ -45,6 +48,8 @@ public final class LobbyConfig {
     private boolean protectHunger;
     private boolean protectWeather;
     private boolean protectPvp;
+
+    private boolean queuePermissionRequired;
 
     private int roomRefreshSeconds;
     private boolean roomRequestOnJoin;
@@ -103,6 +108,9 @@ public final class LobbyConfig {
                 (float) getDouble(config,"spawn.yaw",0.0D),
                 (float) getDouble(config,"spawn.pitch",0.0D));
 
+        this.safeZoneEnabled = config.getBoolean("spawn.safe-zone.enabled",true);
+        this.safeZoneRadius = Math.max(0.0D,getDouble(config,"spawn.safe-zone.radius",100.0D));
+        this.safeZoneMinY = getDouble(config,"spawn.safe-zone.min-y",0.0D);
         this.fixedTimeEnabled = config.getBoolean("world.fixed-time.enabled",true);
         this.fixedTime = normalizeTime(config.getInt("world.fixed-time.time",6000));
         this.disableWeatherCycle = config.getBoolean("world.weather.disable-weather-cycle",false);
@@ -128,12 +136,13 @@ public final class LobbyConfig {
         this.protectWeather = config.getBoolean("lobby.protection.weather",true);
         this.protectPvp = config.getBoolean("lobby.protection.pvp",true);
 
+        this.queuePermissionRequired = config.getBoolean("queue.permission-required",false);
         this.roomRefreshSeconds = Math.max(0,config.getInt("rooms.refresh-interval-seconds",5));
         this.roomRequestOnJoin = config.getBoolean("rooms.request-on-join",true);
         this.roomRefreshOpenMenus = config.getBoolean("rooms.refresh-open-menus",true);
         this.roomMaxDisplay = Math.max(1,Math.min(100,config.getInt("rooms.max-display",20)));
 
-        this.mainMenuSize = normalizeMenuSize(config.getInt("menu.main-size",27),27);
+        this.mainMenuSize = normalizeMenuSize(config.getInt("menu.main-size",54),54);
         this.roomMenuSize = normalizeMenuSize(config.getInt("menu.room-size",54),54);
         this.spectatorMenuSize = normalizeMenuSize(config.getInt("menu.spectator-size",54),54);
         this.backSlot = Math.max(0,Math.min(this.roomMenuSize - 1,config.getInt("menu.back-slot",49)));
@@ -209,6 +218,7 @@ public final class LobbyConfig {
                     config.getStringList(basePath + ".lore"));
             GameDefinition game = new GameDefinition(
                     gameId,
+                    config.getBoolean(basePath + ".queue-enabled",true),
                     trim(config.getString(basePath + ".queue-permission",LobbyPermissions.queue(gameId))),
                     config.getBoolean(basePath + ".spectate-enabled",true),
                     item);
@@ -311,6 +321,18 @@ public final class LobbyConfig {
         return spawn;
     }
 
+    public boolean isSafeZoneEnabled() {
+        return safeZoneEnabled;
+    }
+
+    public double getSafeZoneRadius() {
+        return safeZoneRadius;
+    }
+
+    public double getSafeZoneMinY() {
+        return safeZoneMinY;
+    }
+
     public boolean isFixedTimeEnabled() {
         return fixedTimeEnabled;
     }
@@ -393,6 +415,10 @@ public final class LobbyConfig {
 
     public boolean isProtectPvp() {
         return protectPvp;
+    }
+
+    public boolean isQueuePermissionRequired() {
+        return queuePermissionRequired;
     }
 
     public int getRoomRefreshSeconds() {

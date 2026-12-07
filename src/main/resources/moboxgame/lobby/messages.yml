@@ -37,6 +37,7 @@ menu:
     - ""
     - "&a左键加入该游戏队列"
     - "&d右键请求观战"
+  game-unavailable: "&e该游戏入口正在筹备中，暂未开放"
   no-rooms-name: "&c暂无房间"
   no-rooms-lore:
     - "&7Proxy 尚未同步到该游戏的房间"
@@ -59,9 +60,9 @@ queue:
     - "&f/queue status &7- 查看当前排队状态"
   joined: "&a已向 Proxy 发送 &f{game}&a 排队请求"
   left: "&e已离开 &f{game}&e 队列"
+  empty: "&7你现在没在任何队列中"
   already-in-queue: "&e你已经在 &f{game}&e 队列中"
   switched: "&e已从 &f{old_game}&e 切换排队到 &f{game}"
-  not-in-queue: "&7你当前没有加入任何游戏队列"
   status: "&7当前队列：&f{game} &7| 状态：&e{state} &7| 位置：&f{position} &7| 预计等待：&f{wait}"
   status-update: "&7队列更新：&f{game} &7| 状态：&e{state} &7| 位置：&f{position} &7| 预计等待：&f{wait}"
   reserved: "&aProxy 已为 &f{game}&a 预留房间 &f{room}&a，请等待传送"
@@ -113,6 +114,7 @@ lobby:
   returned: "&a已返回大厅出生点"
   spawn-missing: "&c大厅出生点未配置或世界不存在"
   return-request-sent: "&a已发送返回大厅请求"
+  safe-zone-returned: "&e你已离开大厅安全区域，已传送回大厅出生点"
 
 #玩家资料
 profile:

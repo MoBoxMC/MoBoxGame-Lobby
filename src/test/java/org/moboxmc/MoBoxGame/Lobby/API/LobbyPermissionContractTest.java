@@ -28,6 +28,8 @@ public class LobbyPermissionContractTest {
         assertTrue(permissions.containsKey(LobbyPermissions.queue("hunter")));
         assertTrue(permissions.containsKey(LobbyPermissions.queue("deathswap")));
         assertTrue(permissions.containsKey(LobbyPermissions.queue("bedwars")));
+        assertTrue(permissions.containsKey(LobbyPermissions.queue("survival")));
+        assertTrue(permissions.containsKey(LobbyPermissions.queue("tarkov")));
     }
 
     @Test

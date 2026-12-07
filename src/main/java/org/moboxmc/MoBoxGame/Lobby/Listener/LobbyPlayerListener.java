@@ -10,6 +10,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -235,6 +236,17 @@ public final class LobbyPlayerListener implements Listener {
             Player player = (Player) event.getEntity();
             player.setFoodLevel(20);
             player.setSaturation(20.0F);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onMove(PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        if (player == null || !worldService.isOutsideSafeZone(player)) {
+            return;
+        }
+        if (sessionService.teleportToSpawn(player,false)) {
+            player.sendMessage(LobbyText.prefixed(messages,"lobby.safe-zone-returned"));
         }
     }
 

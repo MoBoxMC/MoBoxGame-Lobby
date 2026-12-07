@@ -29,10 +29,10 @@ public class LobbyConfigTest {
         assertEquals(6000,config.getFixedTime());
         assertFalse(config.isDisableWeatherCycle());
         assertFalse(config.isClearWeather());
-        assertEquals(3,config.getGames().size());
+        assertEquals(5,config.getGames().size());
         assertNotNull(config.getGame("bedwars"));
         assertEquals(15,config.getGame("bedwars").getMenuItem().getSlot());
-        assertEquals(27,config.getMainMenuSize());
+        assertEquals(54,config.getMainMenuSize());
         assertEquals(54,config.getRoomMenuSize());
         assertTrue(config.getInventoryItem("game-menu").isEnabled());
         assertEquals(3,config.getVipPermissions().size());
@@ -42,6 +42,12 @@ public class LobbyConfigTest {
         assertEquals(5,config.getHideRefreshSeconds());
         assertNotNull(config.getHideItem());
         assertTrue(config.isProtectPvp());
+        assertFalse(config.isQueuePermissionRequired());
+        assertTrue(config.isSafeZoneEnabled());
+        assertEquals(100.0D,config.getSafeZoneRadius(),0.0001D);
+        assertEquals(0.0D,config.getSafeZoneMinY(),0.0001D);
+        assertFalse(config.getGame("survival").isQueueEnabled());
+        assertFalse(config.getGame("tarkov").isQueueEnabled());
         assertNotNull(service.getMessages().getString("queue.joined",""));
     }
 
@@ -98,6 +104,30 @@ public class LobbyConfigTest {
         assertFalse(config.getHideItem().isEnabled());
         assertEquals(6,config.getHideItem().getSlot());
         assertFalse(config.isProtectPvp());
+    }
+
+    @Test
+    public void supportsCustomQueueAndSafeZoneSettings() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        root.put("server-id","lobby-04");
+        Map<String,Object> queue = new LinkedHashMap<String,Object>();
+        queue.put("permission-required",Boolean.TRUE);
+        root.put("queue",queue);
+        Map<String,Object> spawn = new LinkedHashMap<String,Object>();
+        Map<String,Object> safeZone = new LinkedHashMap<String,Object>();
+        safeZone.put("enabled",Boolean.FALSE);
+        safeZone.put("radius",Integer.valueOf(50));
+        safeZone.put("min-y",Integer.valueOf(-10));
+        spawn.put("safe-zone",safeZone);
+        root.put("spawn",spawn);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertTrue(config.isQueuePermissionRequired());
+        assertFalse(config.isSafeZoneEnabled());
+        assertEquals(50.0D,config.getSafeZoneRadius(),0.0001D);
+        assertEquals(-10.0D,config.getSafeZoneMinY(),0.0001D);
     }
 
     @Test

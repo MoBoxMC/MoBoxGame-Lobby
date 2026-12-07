@@ -35,6 +35,19 @@ spawn:
   yaw: 0.0
   pitch: 0.0
 
+  #安全区：玩家离开出生点过远或掉出世界时自动送回出生点
+  safe-zone:
+    #是否启用安全区
+    enabled: true
+
+    #以出生点为中心的水平半径，单位为方块
+    #超过该半径后会传送回出生点
+    radius: 100
+
+    #最低允许 Y 坐标
+    #低于该值时会传送回出生点
+    min-y: 0
+
 #大厅世界时间与天气
 #只作用于大厅出生点世界，不会遍历或修改其他世界
 world:
@@ -82,6 +95,13 @@ hide:
       - "&7当前：&f{hide_status}"
       - ""
       - "&8右键切换隐藏/显示"
+
+#游戏队列
+queue:
+  #是否要求玩家拥有游戏入口配置的 queue-permission
+  #默认关闭，所有玩家请求都会直接发给 Proxy
+  #开启后只检查大厅配置中的权限，不影响 VIP 优先队列或 Proxy 权限判断
+  permission-required: false
 
 #大厅基础行为
 lobby:
@@ -213,7 +233,7 @@ rooms:
 #菜单配置
 menu:
   #游戏选择菜单大小，必须是 9 的倍数
-  main-size: 27
+  main-size: 54
 
   #房间列表菜单大小，必须是 9 的倍数
   room-size: 54
@@ -245,6 +265,7 @@ menu:
       material: "BOW"
       data: 0
       display-name: "&a猎人游戏"
+      queue-enabled: true
       queue-permission: "moboxgame.lobby.queue.hunter"
       spectate-enabled: true
       lore:
@@ -261,6 +282,7 @@ menu:
       material: "ENDER_PEARL"
       data: 0
       display-name: "&d死亡交换"
+      queue-enabled: true
       queue-permission: "moboxgame.lobby.queue.deathswap"
       spectate-enabled: true
       lore:
@@ -277,6 +299,7 @@ menu:
       material: "BED"
       data: 0
       display-name: "&b起床战争"
+      queue-enabled: true
       queue-permission: "moboxgame.lobby.queue.bedwars"
       spectate-enabled: true
       lore:
@@ -286,6 +309,36 @@ menu:
         - ""
         - "&a左键加入队列"
         - "&b右键查看房间"
+
+    survival:
+      enabled: true
+      slot: 29
+      material: "GRASS"
+      data: 0
+      display-name: "&a生存服务器"
+      queue-enabled: false
+      queue-permission: "moboxgame.lobby.queue.survival"
+      spectate-enabled: false
+      lore:
+        - "&7状态：&e筹备中"
+        - "&8暂未开放"
+        - ""
+        - "&8后续开放后可从本入口接入"
+
+    tarkov:
+      enabled: true
+      slot: 33
+      material: "IRON_SWORD"
+      data: 0
+      display-name: "&6塔科夫服务器"
+      queue-enabled: false
+      queue-permission: "moboxgame.lobby.queue.tarkov"
+      spectate-enabled: false
+      lore:
+        - "&7状态：&e筹备中"
+        - "&8暂未开放"
+        - ""
+        - "&8后续开放后可从本入口接入"
 
 #VIP 可选接入
 #Lobby 只读取 VIP 状态并写入排队请求，不直接修改权限数据
