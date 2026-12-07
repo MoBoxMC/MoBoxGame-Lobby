@@ -42,6 +42,15 @@ menu:
     - "&7Proxy 尚未同步到该游戏的房间"
     - "&8请稍后重新打开菜单"
 
+#隐藏其他玩家
+hide:
+  hidden: "&7已隐藏其他玩家"
+  shown: "&7已显示其他玩家"
+  status-hidden: "已隐藏"
+  status-visible: "显示中"
+  disabled: "&c隐藏其他玩家功能未启用"
+  only-lobby: "&c隐藏其他玩家功能只在大厅世界可用"
+
 #队列
 queue:
   help:

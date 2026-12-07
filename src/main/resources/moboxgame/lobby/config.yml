@@ -57,6 +57,32 @@ world:
     #默认 false，避免影响已有天气设置
     clear: false
 
+#隐藏其他玩家
+hide:
+  #是否启用隐藏其他玩家功能
+  enabled: true
+
+  #玩家首次加入时是否默认隐藏其他玩家
+  #玩家之后可用 /hide 单独切换
+  default-hidden: false
+
+  #刷新隐藏状态的间隔，单位秒
+  #设为 0 时不周期刷新
+  refresh-interval-seconds: 5
+
+  #大厅物品
+  #使用 /hide 也可随时切换显示状态
+  item:
+    enabled: true
+    slot: 7
+    material: "LEVER"
+    data: 0
+    display-name: "&b其他玩家显示"
+    lore:
+      - "&7当前：&f{hide_status}"
+      - ""
+      - "&8右键切换隐藏/显示"
+
 #大厅基础行为
 lobby:
   #玩家加入时传送到出生点
@@ -90,7 +116,12 @@ lobby:
     item-drop: true
 
     #禁止受到伤害
+    #开启后会取消所有伤害；关闭后可继续由 pvp 单独兜底玩家对玩家伤害
     damage: true
+
+    #禁止玩家对玩家伤害
+    #默认开启，只作用于大厅世界；与全局 damage 开关兼容
+    pvp: true
 
     #禁止饥饿值下降
     hunger: true

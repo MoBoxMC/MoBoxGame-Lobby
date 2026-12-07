@@ -55,7 +55,12 @@ plugins/
 | `world.fixed-time.time` | 固定时间刻，默认 `6000`，即正午 |
 | `world.weather.disable-weather-cycle` | 是否关闭大厅世界天气变化，默认关闭 |
 | `world.weather.clear` | 是否保持大厅世界晴天，默认关闭 |
+| `hide.enabled` | 是否启用隐藏其他玩家功能 |
+| `hide.default-hidden` | 新玩家是否默认隐藏其他玩家 |
+| `hide.refresh-interval-seconds` | 重放隐藏状态的间隔，设置为 0 时不周期刷新 |
+| `hide.item` | 隐藏功能大厅物品的开关、槽位、材质、名称和 Lore |
 | `lobby` | 加入时传送、清空背包、游戏模式和保护开关 |
+| `lobby.protection.pvp` | 是否禁止大厅世界玩家对玩家伤害，默认开启 |
 | `lobby.inventory` | 五个大厅基础物品的槽位、材料、名称和 Lore |
 | `rooms` | 房间列表刷新间隔和菜单刷新行为 |
 | `menu` | 菜单大小、填充物、房间图标、返回按钮和游戏入口 |
@@ -98,6 +103,12 @@ plugins/
 
 现有 `lobby.protection.weather` 默认开启，只阻止大厅世界转为降雨；不会影响其他世界。
 
+## 大厅保护
+
+- `lobby.protection.damage` 默认开启，取消大厅世界中的所有伤害。
+- `lobby.protection.pvp` 默认开启，专门兜底玩家对玩家伤害，包括玩家发射的弹射物。
+- 两个开关互相兼容：关闭全局伤害保护后，PvP 保护仍可单独生效。
+
 ## 菜单使用
 
 ### 主菜单
@@ -106,6 +117,7 @@ plugins/
 - 右键游戏图标：打开该游戏的房间列表。
 - 玩家资料物品：刷新积分、等级、VIP 和排队信息。
 - 离开队列物品：离开当前游戏队列。
+- 隐藏其他玩家物品：切换大厅其他玩家的实体可见性。
 - 观战入口物品：打开全部游戏的观战菜单。
 - 返回大厅物品：回到大厅出生点并请求 Proxy 返回大厅。
 
@@ -150,6 +162,22 @@ plugins/
 
 排队后，Lobby 会显示 Proxy 返回的队列位置、状态和预计等待时间。收到预约或传送结果后，会显示相应提示。
 
+## 隐藏其他玩家
+
+玩家可以使用 `/hide` 切换隐藏或显示其他大厅玩家：
+
+- `/hide`：切换当前状态。
+- `/hideplayers`、`/h`：同一命令的别名。
+- 隐藏状态只影响实体可见性，不会代表玩家离开服务器。
+- 默认隐藏状态由 `hide.default-hidden` 控制。
+- 重载时保留当前在线玩家已选择的隐藏/显示状态，新玩家使用默认值。
+- 大厅物品由 `hide.item` 配置；没有开启物品时仍可使用命令。
+- 配置 `hide.refresh-interval-seconds` 可周期重放隐藏状态，适合与 Tab 插件配合。
+
+### Tab 兼容说明
+
+在 Spigot 1.8.8 中，`Player.hidePlayer` 可能同时影响客户端的 Tab 条目。Lobby 只负责大厅世界实体隐藏，不直接修改 Tab 插件的数据；如果 Tab 插件需要保持玩家列表，可由 Tab 插件在刷新时重新建立列表。Lobby 的周期刷新会重放实体隐藏状态，但不会主动隐藏或删除 Tab 插件的数据。
+
 ## 命令
 
 | 命令 | 权限 | 说明 |
@@ -161,6 +189,7 @@ plugins/
 | `/rooms [游戏ID]` | `moboxgame.lobby.use` | 查看房间列表 |
 | `/spectate [游戏ID] [房间ID]` | `moboxgame.lobby.spectate` | 打开观战入口或请求观战 |
 | `/spawn` | `moboxgame.lobby.use` | 返回大厅出生点 |
+| `/hide` | `moboxgame.lobby.hide` | 切换隐藏或显示其他玩家 |
 | `/lobby help` | `moboxgame.lobby.admin` | 查看管理命令帮助 |
 | `/lobby reload` | `moboxgame.lobby.admin` | 重载配置和消息 |
 | `/lobby status` | `moboxgame.lobby.admin` | 查看大厅运行状态 |
@@ -176,6 +205,7 @@ plugins/
 | `/roomlist` | `/rooms` |
 | `/watch` | `/spectate` |
 | `/hub`、`/lobbyreturn` | `/spawn` |
+| `/hideplayers`、`/h` | `/hide` |
 
 ## 权限
 
@@ -183,6 +213,7 @@ plugins/
 |---|---|---|
 | `moboxgame.lobby.use` | 允许 | 使用大厅菜单、队列和基础物品 |
 | `moboxgame.lobby.spectate` | 允许 | 使用观战入口 |
+| `moboxgame.lobby.hide` | 允许 | 使用 `/hide` 隐藏或显示其他玩家 |
 | `moboxgame.lobby.queue.hunter` | 允许 | 加入猎人游戏队列 |
 | `moboxgame.lobby.queue.deathswap` | 允许 | 加入死亡交换队列 |
 | `moboxgame.lobby.queue.bedwars` | 允许 | 加入起床战争队列 |
@@ -243,3 +274,15 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 ### 玩家排队状态异常
 
 玩家可先执行 `/queue leave`；管理员可使用 `/lobby queue clear <玩家>` 清理该玩家的本地排队状态。
+
+### 隐藏其他玩家后 Tab 列表也消失
+
+Spigot 1.8.8 的 `hidePlayer` 可能同步影响 Tab 条目。Lobby 不直接维护 Tab 数据，建议让 Tab 插件在刷新时重新建立玩家列表；Lobby 的隐藏刷新只重放实体可见性。
+
+### 新加入玩家仍然能看到别人
+
+检查 `hide.enabled` 和 `hide.refresh-interval-seconds`。隐藏状态会在玩家加入时应用，并由周期任务重放；设为 `0` 会关闭周期重放。
+
+### 隐藏大厅物品不出现
+
+检查 `hide.enabled`、`hide.item.enabled`、槽位是否在大厅物品栏范围内，以及 `lobby.give-items-on-join` 是否开启。

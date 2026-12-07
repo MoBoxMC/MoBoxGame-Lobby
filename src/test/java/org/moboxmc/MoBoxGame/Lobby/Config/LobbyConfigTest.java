@@ -37,6 +37,11 @@ public class LobbyConfigTest {
         assertTrue(config.getInventoryItem("game-menu").isEnabled());
         assertEquals(3,config.getVipPermissions().size());
         assertTrue(config.isVipUseApi());
+        assertTrue(config.isHideEnabled());
+        assertFalse(config.isHideDefaultHidden());
+        assertEquals(5,config.getHideRefreshSeconds());
+        assertNotNull(config.getHideItem());
+        assertTrue(config.isProtectPvp());
         assertNotNull(service.getMessages().getString("queue.joined",""));
     }
 
@@ -63,6 +68,36 @@ public class LobbyConfigTest {
         assertEquals(18000,config.getFixedTime());
         assertTrue(config.isDisableWeatherCycle());
         assertTrue(config.isClearWeather());
+    }
+
+    @Test
+    public void supportsCustomHideAndPvpSettings() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        root.put("server-id","lobby-03");
+        Map<String,Object> hide = new LinkedHashMap<String,Object>();
+        hide.put("enabled",Boolean.FALSE);
+        hide.put("default-hidden",Boolean.TRUE);
+        hide.put("refresh-interval-seconds",Integer.valueOf(0));
+        Map<String,Object> iface = new LinkedHashMap<String,Object>();
+        iface.put("enabled",Boolean.FALSE);
+        iface.put("slot",Integer.valueOf(6));
+        hide.put("item",iface);
+        root.put("hide",hide);
+        Map<String,Object> lobby = new LinkedHashMap<String,Object>();
+        Map<String,Object> protection = new LinkedHashMap<String,Object>();
+        protection.put("pvp",Boolean.FALSE);
+        lobby.put("protection",protection);
+        root.put("lobby",lobby);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertFalse(config.isHideEnabled());
+        assertTrue(config.isHideDefaultHidden());
+        assertEquals(0,config.getHideRefreshSeconds());
+        assertFalse(config.getHideItem().isEnabled());
+        assertEquals(6,config.getHideItem().getSlot());
+        assertFalse(config.isProtectPvp());
     }
 
     @Test
@@ -94,5 +129,6 @@ public class LobbyConfigTest {
         assertTrue(descriptor.contains("commands.rooms"));
         assertTrue(descriptor.contains("commands.spectate"));
         assertTrue(descriptor.contains("commands.spawn"));
+        assertTrue(descriptor.contains("commands.hide"));
     }
 }

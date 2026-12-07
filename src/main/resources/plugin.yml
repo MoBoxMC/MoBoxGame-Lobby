@@ -28,6 +28,11 @@ commands:
     description: 返回大厅出生点
     usage: /spawn
     aliases: [hub, lobbyreturn]
+  hide:
+    description: 隐藏或显示其他玩家
+    usage: /hide
+    aliases: [hideplayers, h]
+    permission: moboxgame.lobby.hide
 
 permissions:
   moboxgame.lobby.use:
@@ -35,6 +40,9 @@ permissions:
     default: true
   moboxgame.lobby.spectate:
     description: 允许使用观战入口
+    default: true
+  moboxgame.lobby.hide:
+    description: 允许隐藏或显示其他玩家
     default: true
   moboxgame.lobby.queue.hunter:
     description: 允许加入猎人游戏队列

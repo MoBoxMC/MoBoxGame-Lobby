@@ -23,6 +23,7 @@ public class LobbyPermissionContractTest {
         Map<String,Object> permissions = descriptor.getSection("permissions").asMap();
         assertTrue(permissions.containsKey(LobbyPermissions.USE));
         assertTrue(permissions.containsKey(LobbyPermissions.SPECTATE));
+        assertTrue(permissions.containsKey(LobbyPermissions.HIDE));
         assertTrue(permissions.containsKey(LobbyPermissions.ADMIN));
         assertTrue(permissions.containsKey(LobbyPermissions.queue("hunter")));
         assertTrue(permissions.containsKey(LobbyPermissions.queue("deathswap")));

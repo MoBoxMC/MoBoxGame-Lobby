@@ -27,6 +27,10 @@ public final class LobbyConfig {
     private int fixedTime;
     private boolean disableWeatherCycle;
     private boolean clearWeather;
+    private boolean hideEnabled;
+    private boolean hideDefaultHidden;
+    private int hideRefreshSeconds;
+    private LobbyMenuItem hideItem;
     private boolean teleportOnJoin;
     private boolean clearInventoryOnJoin;
     private boolean healOnJoin;
@@ -40,6 +44,7 @@ public final class LobbyConfig {
     private boolean protectDamage;
     private boolean protectHunger;
     private boolean protectWeather;
+    private boolean protectPvp;
 
     private int roomRefreshSeconds;
     private boolean roomRequestOnJoin;
@@ -102,6 +107,13 @@ public final class LobbyConfig {
         this.fixedTime = normalizeTime(config.getInt("world.fixed-time.time",6000));
         this.disableWeatherCycle = config.getBoolean("world.weather.disable-weather-cycle",false);
         this.clearWeather = config.getBoolean("world.weather.clear",false);
+        this.hideEnabled = config.getBoolean("hide.enabled",true);
+        this.hideDefaultHidden = config.getBoolean("hide.default-hidden",false);
+        this.hideRefreshSeconds = Math.max(0,Math.min(3600,
+                config.getInt("hide.refresh-interval-seconds",5)));
+        this.hideItem = readItem(config,"hide.item","hide-players",true,7,
+                "LEVER",0,"&b其他玩家显示",
+                defaultLore("&7当前：&f{hide_status}","&8右键切换隐藏/显示"));
         this.teleportOnJoin = config.getBoolean("lobby.teleport-on-join",true);
         this.clearInventoryOnJoin = config.getBoolean("lobby.clear-inventory-on-join",true);
         this.healOnJoin = config.getBoolean("lobby.heal-on-join",true);
@@ -114,6 +126,7 @@ public final class LobbyConfig {
         this.protectDamage = config.getBoolean("lobby.protection.damage",true);
         this.protectHunger = config.getBoolean("lobby.protection.hunger",true);
         this.protectWeather = config.getBoolean("lobby.protection.weather",true);
+        this.protectPvp = config.getBoolean("lobby.protection.pvp",true);
 
         this.roomRefreshSeconds = Math.max(0,config.getInt("rooms.refresh-interval-seconds",5));
         this.roomRequestOnJoin = config.getBoolean("rooms.request-on-join",true);
@@ -229,9 +242,13 @@ public final class LobbyConfig {
         return new LobbyMenuItem(id,enabled,slot,material,data,displayName,lore);
     }
 
-    private List<String> defaultLore(String line) {
+    private List<String> defaultLore(String... lines) {
         List<String> result = new ArrayList<String>();
-        result.add(line);
+        if (lines != null) {
+            for (int i = 0; i < lines.length; i++) {
+                result.add(lines[i]);
+            }
+        }
         return result;
     }
 
@@ -310,6 +327,22 @@ public final class LobbyConfig {
         return clearWeather;
     }
 
+    public boolean isHideEnabled() {
+        return hideEnabled;
+    }
+
+    public boolean isHideDefaultHidden() {
+        return hideDefaultHidden;
+    }
+
+    public int getHideRefreshSeconds() {
+        return hideRefreshSeconds;
+    }
+
+    public LobbyMenuItem getHideItem() {
+        return hideItem;
+    }
+
     public boolean isTeleportOnJoin() {
         return teleportOnJoin;
     }
@@ -356,6 +389,10 @@ public final class LobbyConfig {
 
     public boolean isProtectWeather() {
         return protectWeather;
+    }
+
+    public boolean isProtectPvp() {
+        return protectPvp;
     }
 
     public int getRoomRefreshSeconds() {

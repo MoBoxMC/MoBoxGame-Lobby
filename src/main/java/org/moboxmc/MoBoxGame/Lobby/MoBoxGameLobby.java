@@ -15,6 +15,7 @@ import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyApi;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyLevelProvider;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipProvider;
+import org.moboxmc.MoBoxGame.Lobby.Command.HideCommand;
 import org.moboxmc.MoBoxGame.Lobby.Command.LobbyCommand;
 import org.moboxmc.MoBoxGame.Lobby.Command.QueueCommand;
 import org.moboxmc.MoBoxGame.Lobby.Command.RoomsCommand;
@@ -33,6 +34,7 @@ import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomCache;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+import org.moboxmc.MoBoxGame.Lobby.Session.PlayerVisibilityService;
 import org.moboxmc.MoBoxGame.Lobby.World.LobbyWorldService;
 
 import java.io.IOException;
@@ -57,6 +59,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private QueueService queueService;
     private RoomService roomService;
     private LobbySessionService sessionService;
+    private PlayerVisibilityService visibilityService;
     private LobbyWorldService worldService;
     private MenuService menuService;
     private LobbyMessageHandler messageHandler;
@@ -66,6 +69,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     private RoomsCommand roomsCommand;
     private SpectateCommand spectateCommand;
     private SpawnCommand spawnCommand;
+    private HideCommand hideCommand;
     private LobbyPlayerListener playerListener;
 
     private LibTask roomRefreshTask;
@@ -94,8 +98,10 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             networkService = new NetworkService(lib,loadedConfig.getServerId());
             queueService = new QueueService(lib,messages,networkService,profileService,loadedConfig);
             roomService = new RoomService(messages,networkService,roomCache,queueService,loadedConfig);
-            sessionService = new LobbySessionService(lib,messages,networkService,profileService,queueService,loadedConfig);
             worldService = new LobbyWorldService(lib,loadedConfig);
+            visibilityService = new PlayerVisibilityService(lib,worldService,loadedConfig);
+            sessionService = new LobbySessionService(lib,messages,networkService,profileService,queueService,
+                    visibilityService,loadedConfig);
             menuService = new MenuService(lib,messages,networkService,roomCache,roomService,queueService,
                     sessionService,loadedConfig);
             messageHandler = new LobbyMessageHandler(this,lib,queueService,roomCache,menuService,sessionService);
@@ -103,6 +109,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             registerProtocol();
             worldService.applyOnServerStart();
             registerListeners();
+            visibilityService.start();
             registerCommands();
             restartRoomRefreshTask();
             registerApi();
@@ -122,6 +129,9 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         }
         if (menuService != null) {
             menuService.closeAll();
+        }
+        if (visibilityService != null) {
+            visibilityService.shutdown();
         }
         if (lobbyApiRegistered) {
             getServer().getServicesManager().unregister(LobbyApi.class,this);
@@ -148,8 +158,8 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     }
 
     private void registerListeners() {
-        playerListener = new LobbyPlayerListener(lib,menuService,sessionService,profileService,
-                queueService,roomService,worldService,lobbyConfig);
+        playerListener = new LobbyPlayerListener(lib,messages,menuService,sessionService,profileService,
+                queueService,roomService,worldService,visibilityService,lobbyConfig);
         Bukkit.getPluginManager().registerEvents(playerListener,this);
         Bukkit.getPluginManager().registerEvents(new MenuListener(menuService),this);
     }
@@ -162,12 +172,14 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         roomsCommand = new RoomsCommand(messages,roomService,snapshot);
         spectateCommand = new SpectateCommand(messages,menuService,networkService,roomCache,roomService,snapshot);
         spawnCommand = new SpawnCommand(messages,sessionService);
+        hideCommand = new HideCommand(messages,visibilityService,sessionService);
 
         setExecutor("lobby",lobbyCommand);
         setExecutor("queue",queueCommand);
         setExecutor("rooms",roomsCommand);
         setExecutor("spectate",spectateCommand);
         setExecutor("spawn",spawnCommand);
+        setExecutor("hide",hideCommand);
 
         PluginCommand queue = getCommand("queue");
         if (queue != null) {
@@ -218,15 +230,19 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             profileService.reload(newConfig);
             queueService.reload(newConfig);
             roomService.reload(newConfig);
-            sessionService.reload(newConfig);
             worldService.reload(newConfig);
             worldService.applyOnServerStart();
+            visibilityService.reload(newConfig);
+            sessionService.reload(newConfig);
             menuService.reload(newConfig);
             playerListener.reload(newConfig);
             lobbyCommand.reload(newConfig);
             queueCommand.reload(newConfig);
             roomsCommand.reload(newConfig);
             spectateCommand.reload(newConfig);
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                sessionService.giveLobbyItems(online);
+            }
             restartRoomRefreshTask();
             logInfo("MoBoxGame-Lobby 配置已重新加载");
             return true;

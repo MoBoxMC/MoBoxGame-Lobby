@@ -32,16 +32,18 @@ public final class LobbySessionService {
     private final NetworkService network;
     private final PlayerProfileService profileService;
     private final QueueService queueService;
+    private final PlayerVisibilityService visibilityService;
     private volatile LobbyConfig config;
 
     public LobbySessionService(LibApi lib, MessageService messages, NetworkService network,
                                PlayerProfileService profileService, QueueService queueService,
-                               LobbyConfig config) {
+                               PlayerVisibilityService visibilityService, LobbyConfig config) {
         this.lib = lib;
         this.messages = messages;
         this.network = network;
         this.profileService = profileService;
         this.queueService = queueService;
+        this.visibilityService = visibilityService;
         this.config = config;
     }
 
@@ -95,7 +97,22 @@ public final class LobbySessionService {
             ItemStack stack = MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
             player.getInventory().setItem(item.getSlot(),stack);
         }
+        LobbyMenuItem hideItem = snapshot.getHideItem();
+        if (snapshot.isHideEnabled() && hideItem != null && hideItem.isEnabled()) {
+            applyItem(player,hideItem,placeholders);
+        } else if (hideItem != null && hideItem.getSlot() >= 0 && hideItem.getSlot() <= 35) {
+            player.getInventory().setItem(hideItem.getSlot(),null);
+        }
         player.updateInventory();
+    }
+
+    private void applyItem(Player player, LobbyMenuItem item, Map<String,Object> placeholders) {
+        if (item.getSlot() < 0 || item.getSlot() > 35) {
+            lib.getPlatform().getLogger().warn("大厅物品槽位越界：" + item.getId() + " = " + item.getSlot());
+            return;
+        }
+        ItemStack stack = MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
+        player.getInventory().setItem(item.getSlot(),stack);
     }
 
     public boolean returnToSpawn(Player player, boolean sendProxyRequest) {
@@ -139,6 +156,7 @@ public final class LobbySessionService {
     public Map<String,Object> itemPlaceholders(Player player) {
         Map<String,Object> placeholders = profilePlaceholders(player);
         QueueEntry entry = queueService.getEntry(player.getUniqueId());
+        placeholders.put("hide_status",visibilityService.statusText(messages,player));
         if (entry == null) {
             placeholders.put("queue",LobbyText.plain(messages,"profile.queue-none"));
             placeholders.put("game","-");
