@@ -1,5 +1,6 @@
 package org.moboxmc.MoBoxGame.Lobby.Listener;
 
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -107,9 +108,23 @@ public final class LobbyPlayerListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(final PlayerJoinEvent event) {
         final Player player = event.getPlayer();
-        String joinMessage = JoinMessageService.resolve(config,player);
-        if (joinMessage != null) {
-            event.setJoinMessage(joinMessage);
+        if (config.isJoinMessageEnabled()) {
+            // 玩家对象进入服务器时 LuckPerms 的组权限可能尚未完成注入，延迟到 2 秒后再生成登录信息。
+            event.setJoinMessage(null);
+            schedule(new Runnable() {
+                @Override
+                public void run() {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    String joinMessage = JoinMessageService.resolve(config,player);
+                    if (joinMessage != null) {
+                        for (Player online : Bukkit.getOnlinePlayers()) {
+                            online.sendMessage(joinMessage);
+                        }
+                    }
+                }
+            },2000L);
         }
         schedule(new Runnable() {
             @Override
