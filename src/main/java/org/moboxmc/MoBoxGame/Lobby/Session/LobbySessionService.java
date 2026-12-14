@@ -13,6 +13,7 @@ import org.moboxmc.MoBoxGame.Lobby.Config.SpawnPoint;
 import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
 import org.moboxmc.MoBoxGame.Lobby.Profile.LobbyProfile;
 import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
+import org.moboxmc.MoBoxGame.Lobby.Queue.PendingQueueRequest;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueEntry;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
@@ -152,11 +153,17 @@ public final class LobbySessionService {
     public Map<String,Object> itemPlaceholders(Player player) {
         Map<String,Object> placeholders = profilePlaceholders(player);
         QueueEntry entry = queueService.getEntry(player.getUniqueId());
+        PendingQueueRequest pending = queueService.getPending(player.getUniqueId());
         placeholders.put("hide_status",visibilityService.statusText(messages,player));
-        if (entry == null) {
+        if (entry == null && pending == null) {
             placeholders.put("queue",LobbyText.plain(messages,"profile.queue-none"));
             placeholders.put("game","-");
             placeholders.put("queue_status","-");
+            placeholders.put("queue_position","--");
+        } else if (entry == null) {
+            placeholders.put("game",pending.getGameId());
+            placeholders.put("queue",pending.getGameId());
+            placeholders.put("queue_status",queueService.displayStatus("PENDING"));
             placeholders.put("queue_position","--");
         } else {
             placeholders.put("game",entry.getGameId());

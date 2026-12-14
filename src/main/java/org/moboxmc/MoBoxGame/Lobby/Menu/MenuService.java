@@ -15,6 +15,7 @@ import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
 import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
+import org.moboxmc.MoBoxGame.Lobby.Queue.PendingQueueRequest;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueEntry;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomCache;
@@ -349,9 +350,14 @@ public final class MenuService {
         Map<String,Object> itemPlaceholders = new LinkedHashMap<String,Object>(placeholders);
         if ("leave-queue".equals(itemId)) {
             QueueEntry entry = queueService.getEntry(player.getUniqueId());
-            if (entry == null) {
+            PendingQueueRequest pending = queueService.getPending(player.getUniqueId());
+            if (entry == null && pending == null) {
                 itemPlaceholders.put("game","-");
                 itemPlaceholders.put("queue_status","-");
+                itemPlaceholders.put("queue_position","--");
+            } else if (entry == null) {
+                itemPlaceholders.put("game",pending.getGameId());
+                itemPlaceholders.put("queue_status",queueService.displayStatus("PENDING"));
                 itemPlaceholders.put("queue_position","--");
             }
         }
@@ -366,7 +372,11 @@ public final class MenuService {
         placeholders.put("total_rooms",String.valueOf(roomCache.countRooms(game.getGameId())));
         placeholders.put("queue_count",String.valueOf(queueService.getQueueCount(game.getGameId())));
         QueueEntry entry = queueService.getEntry(player.getUniqueId());
+        PendingQueueRequest pending = queueService.getPending(player.getUniqueId());
         placeholders.put("queue_position",entry == null || entry.getPosition() <= 0 ? "--" : String.valueOf(entry.getPosition()));
+        placeholders.put("queue_status",entry != null
+                ? queueService.displayStatus(entry.getStatus())
+                : pending != null ? queueService.displayStatus("PENDING") : "-");
         return placeholders;
     }
 

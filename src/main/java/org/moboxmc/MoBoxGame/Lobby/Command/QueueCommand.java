@@ -9,6 +9,7 @@ import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
+import org.moboxmc.MoBoxGame.Lobby.Queue.PendingQueueRequest;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueEntry;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
@@ -88,15 +89,23 @@ public final class QueueCommand implements CommandExecutor, TabCompleter {
 
     private void showStatus(Player player) {
         QueueEntry entry = queueService.getEntry(player.getUniqueId());
-        if (entry == null) {
+        PendingQueueRequest pending = queueService.getPending(player.getUniqueId());
+        if (entry == null && pending == null) {
             player.sendMessage(LobbyText.prefixed(messages,"queue.empty"));
             return;
         }
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-        placeholders.put("game",entry.getGameId());
-        placeholders.put("state",queueService.displayStatus(entry.getStatus()));
-        placeholders.put("position",entry.getPosition() <= 0 ? "--" : String.valueOf(entry.getPosition()));
-        placeholders.put("wait",TimeFormatUtil.formatMillis(messages,entry.getEstimatedWaitMillis()));
+        if (entry == null) {
+            placeholders.put("game",pending.getGameId());
+            placeholders.put("state",queueService.displayStatus("PENDING"));
+            placeholders.put("position","--");
+            placeholders.put("wait",LobbyText.plain(messages,"time.unknown"));
+        } else {
+            placeholders.put("game",entry.getGameId());
+            placeholders.put("state",queueService.displayStatus(entry.getStatus()));
+            placeholders.put("position",entry.getPosition() <= 0 ? "--" : String.valueOf(entry.getPosition()));
+            placeholders.put("wait",TimeFormatUtil.formatMillis(messages,entry.getEstimatedWaitMillis()));
+        }
         player.sendMessage(LobbyText.prefixed(messages,"queue.status",placeholders));
     }
 

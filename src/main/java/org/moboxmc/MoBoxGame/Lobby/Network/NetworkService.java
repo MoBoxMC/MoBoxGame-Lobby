@@ -7,6 +7,7 @@ import org.moboxmc.MoBoxGame.Lib.Protocol.NetworkMessage;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.Payload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.QueueJoinPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.QueueLeavePayload;
+import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.QueueStatusPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.ReturnToLobbyPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListRequestPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomReservePayload;
@@ -40,6 +41,18 @@ public final class NetworkService {
         payload.setPlayerUuid(player.getUniqueId());
         payload.setGameId(gameId);
         return send(player,MessageType.QUEUE_LEAVE,payload,null);
+    }
+
+    /**
+     * 请求 Proxy 返回玩家的权威排队状态。
+     *
+     * 玩家 UUID 为必填字段；Proxy 会据此返回 QUEUED/NOT_QUEUED、真实游戏、位置和预计等待。
+     */
+    public boolean requestQueueStatus(Player player, String gameId) {
+        QueueStatusPayload payload = new QueueStatusPayload();
+        payload.setPlayerUuid(player.getUniqueId());
+        payload.setGameId(gameId);
+        return send(player,MessageType.QUEUE_STATUS,payload,null);
     }
 
     public boolean requestRoomList(Player player, String gameId) {

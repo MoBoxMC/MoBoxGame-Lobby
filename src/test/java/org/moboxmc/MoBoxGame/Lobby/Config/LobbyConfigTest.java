@@ -63,7 +63,7 @@ public class LobbyConfigTest {
         assertEquals("queue survival",findNpc(config,"main_survival").getCommand());
         assertEquals("",findNpc(config,"village_wood").getCommand());
         assertEquals(1.8D,findNpc(config,"main_survival").getMatchRadius(),0.0001D);
-        assertNotNull(service.getMessages().getString("queue.joined",""));
+        assertNotNull(service.getMessages().getString("queue.pending",""));
     }
 
     @Test

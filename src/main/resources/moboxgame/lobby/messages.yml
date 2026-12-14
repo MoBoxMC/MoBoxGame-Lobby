@@ -73,11 +73,12 @@ queue:
     - "&f/queue <游戏ID> &7- 加入游戏队列"
     - "&f/queue leave &7- 离开当前队列"
     - "&f/queue status &7- 查看当前排队状态"
-  joined: "&a已向 Proxy 发送 &f{game}&a 排队请求"
+  #请求已发送，等待 Proxy 通过 QUEUE_STATUS 确认，不代表已经成功入队
+  pending: "&7已提交 &f{game}&7 排队请求，等待 Proxy 确认"
   left: "&e已离开 &f{game}&e 队列"
   empty: "&7你现在没在任何队列中"
   already-in-queue: "&e你已经在 &f{game}&e 队列中"
-  switched: "&e已从 &f{old_game}&e 切换排队到 &f{game}"
+  already-other: "&e你当前在 &f{game}&e 队列或等待确认中，请先执行 &f/queue leave"
   status: "&7当前队列：&f{game} &7| 状态：&e{state} &7| 位置：&f{position} &7| 预计等待：&f{wait}"
   status-update: "&7队列更新：&f{game} &7| 状态：&e{state} &7| 位置：&f{position} &7| 预计等待：&f{wait}"
   reserved: "&aProxy 已为 &f{game}&a 预留房间 &f{room}&a，请等待传送"
@@ -86,7 +87,7 @@ queue:
   connected: "&a已进入游戏房间 &f{room}&a"
   admin-cleared: "&e管理员已清理你的本地排队状态"
   queue-state:
-    LOCAL_QUEUED: "已提交"
+    PENDING: "等待确认"
     QUEUED: "排队中"
     RESERVED: "已预约"
     CONNECTING: "传送中"

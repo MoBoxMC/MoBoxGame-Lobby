@@ -16,7 +16,8 @@ public class LobbyMessageServiceTest {
                 "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
         LobbyMessageService messages = new LobbyMessageService(configService);
 
-        assertTrue(messages.contains("queue.joined"));
+        assertTrue(messages.contains("queue.pending"));
+        assertTrue(messages.contains("queue.already-other"));
         assertTrue(messages.prefix().contains("MoBoxGame"));
         messages.refresh();
         assertTrue(messages.contains("admin.status"));

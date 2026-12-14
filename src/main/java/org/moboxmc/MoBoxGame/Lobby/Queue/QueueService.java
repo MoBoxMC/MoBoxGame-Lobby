@@ -18,19 +18,21 @@ import org.moboxmc.MoBoxGame.Lobby.Util.TimeFormatUtil;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 大厅本地排队状态机。
  *
- * Proxy 才是队列权威；本服务负责向玩家反馈状态并避免重复点击。
+ * QUEUE_JOIN 发送后只进入 PENDING；收到 Proxy 的 QUEUED 状态后才建立有效本地队列。
+ * Proxy 才是队列权威，Lobby 不伪造加入或切换成功。
  */
 public final class QueueService {
+    private static final long STATUS_CONFIRM_DELAY_MILLIS = 500L;
+
     private final LibApi lib;
     private final MessageService messages;
     private final NetworkService network;
     private final PlayerProfileService profileService;
-    private final Map<UUID,QueueEntry> entries;
+    private final QueueStateStore state;
     private volatile LobbyConfig config;
 
     public QueueService(LibApi lib, MessageService messages, NetworkService network,
@@ -40,7 +42,7 @@ public final class QueueService {
         this.network = network;
         this.profileService = profileService;
         this.config = config;
-        this.entries = new ConcurrentHashMap<UUID,QueueEntry>();
+        this.state = new QueueStateStore();
     }
 
     public void reload(LobbyConfig newConfig) {
@@ -61,17 +63,21 @@ public final class QueueService {
             return false;
         }
 
-        QueueEntry current = entries.get(player.getUniqueId());
-        if (current != null && current.getGameId().equals(game.getGameId())) {
-            player.sendMessage(LobbyText.prefixed(messages,"queue.already-in-queue",game.getGameId()));
-            return false;
+        UUID playerUuid = player.getUniqueId();
+        QueueEntry current = state.getEntry(playerUuid);
+        PendingQueueRequest pending = state.getPending(playerUuid);
+        String occupiedGame = current == null ? null : current.getGameId();
+        if (occupiedGame == null && pending != null) {
+            occupiedGame = pending.getGameId();
         }
-
-        String oldGame = null;
-        if (current != null) {
-            oldGame = current.getGameId();
-            network.sendQueueLeave(player,oldGame);
-            entries.remove(player.getUniqueId());
+        if (occupiedGame != null) {
+            if (occupiedGame.equals(game.getGameId())) {
+                player.sendMessage(LobbyText.prefixed(messages,current == null
+                        ? "queue.pending" : "queue.already-in-queue",game.getGameId()));
+            } else {
+                player.sendMessage(LobbyText.prefixed(messages,otherQueueMessageKey(),occupiedGame));
+            }
+            return false;
         }
 
         LobbyProfile profile = profileService.refresh(player);
@@ -81,75 +87,110 @@ public final class QueueService {
             player.sendMessage(LobbyText.prefixed(messages,"general.protocol-send-failed"));
             return false;
         }
-        entries.put(player.getUniqueId(),new QueueEntry(game.getGameId(),"LOCAL_QUEUED"));
-        if (oldGame == null) {
-            Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-            placeholders.put("game",game.getGameId());
-            player.sendMessage(LobbyText.prefixed(messages,"queue.joined",placeholders));
-        } else {
-            Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-            placeholders.put("old_game",oldGame);
-            placeholders.put("game",game.getGameId());
-            player.sendMessage(LobbyText.prefixed(messages,"queue.switched",placeholders));
-        }
+        state.beginPending(playerUuid,game.getGameId());
+        player.sendMessage(LobbyText.prefixed(messages,"queue.pending",game.getGameId()));
+        requestStatusAfterJoin(playerUuid,game.getGameId());
         return true;
+    }
+
+    /**
+     * QUEUE_JOIN 由 Proxy 调度到主线程处理，稍后请求一次权威状态，避免请求先于实际入队执行。
+     */
+    private void requestStatusAfterJoin(final UUID playerUuid, final String gameId) {
+        lib.getPlatform().getScheduler().runSyncLater(new Runnable() {
+            @Override
+            public void run() {
+                PendingQueueRequest pending = state.getPending(playerUuid);
+                if (pending == null || !gameId.equals(pending.getGameId())) {
+                    return;
+                }
+                Player player = org.bukkit.Bukkit.getPlayer(playerUuid);
+                if (player == null || !player.isOnline()) {
+                    return;
+                }
+                if (!network.requestQueueStatus(player,gameId)) {
+                    lib.getPlatform().getLogger().warn("排队状态请求发送失败：" + player.getName()
+                            + " / " + gameId);
+                }
+            }
+        },STATUS_CONFIRM_DELAY_MILLIS);
     }
 
     public boolean leave(Player player, boolean notify) {
         if (player == null) {
             return false;
         }
-        QueueEntry entry = entries.remove(player.getUniqueId());
-        if (entry == null) {
+        UUID playerUuid = player.getUniqueId();
+        QueueEntry entry = state.removeEntry(playerUuid);
+        PendingQueueRequest pending = state.removePending(playerUuid);
+        String gameId = entry != null ? entry.getGameId() : pending == null ? null : pending.getGameId();
+        if (gameId == null) {
             if (notify) {
                 player.sendMessage(LobbyText.prefixed(messages,"queue.empty"));
             }
             return false;
         }
         if (player.isOnline()) {
-            network.sendQueueLeave(player,entry.getGameId());
+            network.sendQueueLeave(player,gameId);
         }
         if (notify) {
-            player.sendMessage(LobbyText.prefixed(messages,"queue.left",entry.getGameId()));
+            if (entry != null) {
+                player.sendMessage(LobbyText.prefixed(messages,"queue.left",gameId));
+            }
             player.sendMessage(LobbyText.prefixed(messages,"queue.empty"));
         }
-        return true;
+        return entry != null;
     }
 
     public void handleStatus(QueueStatusPayload payload) {
-        if (payload == null || payload.getPlayerUuid() == null || payload.getGameId() == null) {
+        if (payload == null || payload.getPlayerUuid() == null) {
             return;
         }
-        UUID uuid = payload.getPlayerUuid();
-        QueueEntry entry = entries.get(uuid);
-        String oldStatus = entry == null ? null : entry.getStatus();
-        int oldPosition = entry == null ? -1 : entry.getPosition();
-        if (entry == null) {
-            entry = new QueueEntry(payload.getGameId(),payload.getStatus());
-            entries.put(uuid,entry);
+        UUID playerUuid = payload.getPlayerUuid();
+        PendingQueueRequest pending = state.getPending(playerUuid);
+        QueueEntry current = state.getEntry(playerUuid);
+        String gameId = payload.getGameId();
+        if (gameId == null || gameId.trim().isEmpty()) {
+            gameId = pending == null
+                    ? current == null ? null : current.getGameId()
+                    : pending.getGameId();
         }
-
-        String newStatus = payload.getStatus() == null ? entry.getStatus() : payload.getStatus();
-        entry.setStatus(newStatus);
-        entry.setPosition(payload.getPosition());
-        entry.setEstimatedWaitMillis(payload.getEstimatedWaitMillis());
-
-        Player player = org.bukkit.Bukkit.getPlayer(uuid);
-        if (player != null && player.isOnline()) {
-            String statusLabel = displayStatus(newStatus);
-            boolean changed = oldStatus == null || !oldStatus.equals(newStatus) || oldPosition != payload.getPosition();
-            if ((changed || "LOCAL_QUEUED".equals(oldStatus)) && isNotifyStatus(newStatus)) {
-                Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-                placeholders.put("game",payload.getGameId());
-                placeholders.put("state",statusLabel);
-                placeholders.put("position",payload.getPosition() <= 0 ? "--" : String.valueOf(payload.getPosition()));
-                placeholders.put("wait",TimeFormatUtil.formatMillis(messages,payload.getEstimatedWaitMillis()));
-                player.sendMessage(LobbyText.prefixed(messages,"queue.status-update",placeholders));
+        String status = payload.getStatus() == null
+                ? "UNKNOWN" : payload.getStatus().toUpperCase(java.util.Locale.ROOT);
+        if ("NOT_QUEUED".equals(status)) {
+            state.clear(playerUuid);
+            return;
+        }
+        if ("QUEUED".equals(status)) {
+            if (gameId == null || gameId.trim().isEmpty()) {
+                return;
             }
+            boolean hadEntry = current != null;
+            String oldStatus = current == null ? null : current.getStatus();
+            int oldPosition = current == null ? -1 : current.getPosition();
+            QueueEntry entry = state.confirmQueued(playerUuid,gameId,
+                    payload.getPosition(),payload.getEstimatedWaitMillis());
+            if (entry != null && hadEntry
+                    && (!"QUEUED".equals(oldStatus) || oldPosition != payload.getPosition())) {
+                notifyStatus(playerUuid,entry.getGameId(),"QUEUED",payload);
+            }
+            return;
+        }
+        if (isTerminalStatus(status)) {
+            state.clear(playerUuid);
+            return;
         }
 
-        if (isTerminalStatus(newStatus)) {
-            entries.remove(uuid);
+        QueueEntry entry = current;
+        if (entry == null) {
+            return;
+        }
+        String oldStatus = entry.getStatus();
+        int oldPosition = entry.getPosition();
+        QueueEntry updated = state.updateEntryStatus(playerUuid,gameId,status,
+                payload.getPosition(),payload.getEstimatedWaitMillis());
+        if (updated != null && (!status.equals(oldStatus) || oldPosition != payload.getPosition())) {
+            notifyStatus(playerUuid,updated.getGameId(),status,payload);
         }
     }
 
@@ -157,7 +198,7 @@ public final class QueueService {
         if (payload == null || playerUuid == null) {
             return;
         }
-        QueueEntry entry = entries.get(playerUuid);
+        QueueEntry entry = state.getEntry(playerUuid);
         if (payload.isSuccess() && entry != null) {
             entry.setStatus("RESERVED");
         }
@@ -166,7 +207,8 @@ public final class QueueService {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("room",payload.getRoomId() == null ? "-" : payload.getRoomId());
             placeholders.put("game",entry == null ? "" : entry.getGameId());
-            placeholders.put("reason",payload.getReason() == null ? LobbyText.plain(messages,"general.unknown") : payload.getReason());
+            placeholders.put("reason",payload.getReason() == null
+                    ? LobbyText.plain(messages,"general.unknown") : payload.getReason());
             if (payload.isSuccess()) {
                 player.sendMessage(LobbyText.prefixed(messages,"queue.reserved",placeholders));
             } else {
@@ -179,15 +221,12 @@ public final class QueueService {
         if (payload == null || payload.getPlayerUuid() == null) {
             return;
         }
-        QueueEntry entry = entries.remove(payload.getPlayerUuid());
+        state.clear(payload.getPlayerUuid());
         Player player = org.bukkit.Bukkit.getPlayer(payload.getPlayerUuid());
         if (player != null && player.isOnline()) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("room",payload.getRoomId());
             player.sendMessage(LobbyText.prefixed(messages,"queue.connected",placeholders));
-        }
-        if (entry != null) {
-            lib.getPlatform().getLogger().debug("玩家已进入游戏，移除本地排队状态：" + payload.getPlayerUuid());
         }
     }
 
@@ -195,35 +234,44 @@ public final class QueueService {
         if (payload == null || payload.getPlayerUuid() == null) {
             return;
         }
-        entries.remove(payload.getPlayerUuid());
+        state.clear(payload.getPlayerUuid());
         Player player = org.bukkit.Bukkit.getPlayer(payload.getPlayerUuid());
         if (player != null && player.isOnline()) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-            placeholders.put("reason",payload.getReason() == null ? "unknown" : payload.getReason());
+            placeholders.put("reason",payload.getReason() == null
+                    ? LobbyText.plain(messages,"general.unknown") : payload.getReason());
             player.sendMessage(LobbyText.prefixed(messages,"queue.connect-failed",placeholders));
         }
     }
 
     public void onQuit(UUID playerUuid) {
-        if (playerUuid != null) {
-            entries.remove(playerUuid);
-        }
+        state.clear(playerUuid);
     }
 
     public boolean clearLocal(UUID playerUuid) {
-        return playerUuid != null && entries.remove(playerUuid) != null;
+        boolean hadState = state.hasAny(playerUuid);
+        state.clear(playerUuid);
+        return hadState;
     }
 
     public QueueEntry getEntry(UUID playerUuid) {
-        return playerUuid == null ? null : entries.get(playerUuid);
+        return state.getEntry(playerUuid);
+    }
+
+    public PendingQueueRequest getPending(UUID playerUuid) {
+        return state.getPending(playerUuid);
     }
 
     public boolean isQueued(UUID playerUuid) {
-        return playerUuid != null && entries.containsKey(playerUuid);
+        return state.hasEntry(playerUuid);
+    }
+
+    public boolean isPending(UUID playerUuid) {
+        return state.hasPending(playerUuid);
     }
 
     public int getQueuedCount() {
-        return entries.size();
+        return state.entryCount();
     }
 
     public int getQueueCount(String gameId) {
@@ -231,7 +279,7 @@ public final class QueueService {
             return 0;
         }
         int count = 0;
-        for (QueueEntry entry : entries.values()) {
+        for (QueueEntry entry : state.entries().values()) {
             if (gameId.equals(entry.getGameId())) {
                 count++;
             }
@@ -240,16 +288,29 @@ public final class QueueService {
     }
 
     public String displayStatus(String status) {
-        String key = "queue.queue-state." + (status == null ? "UNKNOWN" : status);
+        String normalized = status == null ? "UNKNOWN" : status;
+        String key = "queue.queue-state." + normalized;
+        if (!messages.contains(key) && "PENDING".equals(normalized)) {
+            key = "queue.queue-state.LOCAL_QUEUED";
+        }
         if (messages.contains(key)) {
             return LobbyText.plain(messages,key);
         }
         return status == null ? LobbyText.plain(messages,"general.unknown") : status;
     }
 
+    private String otherQueueMessageKey() {
+        return messages.contains("queue.already-other")
+                ? "queue.already-other" : "queue.already-in-queue";
+    }
+
     public String displayQueueForItem(Player player) {
         QueueEntry entry = getEntry(player.getUniqueId());
-        return entry == null ? LobbyText.plain(messages,"profile.queue-none") : entry.getGameId();
+        if (entry != null) {
+            return entry.getGameId();
+        }
+        PendingQueueRequest pending = getPending(player.getUniqueId());
+        return pending == null ? LobbyText.plain(messages,"profile.queue-none") : pending.getGameId();
     }
 
     public String displayPositionForItem(Player player) {
@@ -262,7 +323,23 @@ public final class QueueService {
 
     public String displayStatusForItem(Player player) {
         QueueEntry entry = getEntry(player.getUniqueId());
-        return entry == null ? "-" : displayStatus(entry.getStatus());
+        if (entry != null) {
+            return displayStatus(entry.getStatus());
+        }
+        return isPending(player.getUniqueId()) ? displayStatus("PENDING") : "-";
+    }
+
+    private void notifyStatus(UUID playerUuid, String gameId, String status, QueueStatusPayload payload) {
+        Player player = org.bukkit.Bukkit.getPlayer(playerUuid);
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        placeholders.put("game",gameId);
+        placeholders.put("state",displayStatus(status));
+        placeholders.put("position",payload.getPosition() <= 0 ? "--" : String.valueOf(payload.getPosition()));
+        placeholders.put("wait",TimeFormatUtil.formatMillis(messages,payload.getEstimatedWaitMillis()));
+        player.sendMessage(LobbyText.prefixed(messages,"queue.status-update",placeholders));
     }
 
     private boolean isTerminalStatus(String status) {
@@ -270,9 +347,5 @@ public final class QueueService {
                 || "REJECTED".equals(status)
                 || "EXPIRED".equals(status)
                 || "FAILED".equals(status);
-    }
-
-    private boolean isNotifyStatus(String status) {
-        return status != null && !"LOCAL_QUEUED".equals(status);
     }
 }
