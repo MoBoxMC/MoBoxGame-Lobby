@@ -87,8 +87,9 @@ public final class LobbySessionService {
             if (item == null || !item.isEnabled()) {
                 continue;
             }
-            if (item.getSlot() < 0 || item.getSlot() > 35) {
-                lib.getPlatform().getLogger().warn("大厅物品槽位越界：" + item.getId() + " = " + item.getSlot());
+            if (item.getSlot() < 0 || item.getSlot() > 8) {
+                lib.getPlatform().getLogger().warn("大厅快捷栏槽位必须在 0-8：" + item.getId()
+                        + " = " + item.getSlot());
                 continue;
             }
             ItemStack stack = MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
@@ -97,15 +98,16 @@ public final class LobbySessionService {
         LobbyMenuItem hideItem = snapshot.getHideItem();
         if (snapshot.isHideEnabled() && hideItem != null && hideItem.isEnabled()) {
             applyItem(player,hideItem,placeholders);
-        } else if (hideItem != null && hideItem.getSlot() >= 0 && hideItem.getSlot() <= 35) {
+        } else if (hideItem != null && hideItem.getSlot() >= 0 && hideItem.getSlot() <= 8) {
             player.getInventory().setItem(hideItem.getSlot(),null);
         }
         player.updateInventory();
     }
 
     private void applyItem(Player player, LobbyMenuItem item, Map<String,Object> placeholders) {
-        if (item.getSlot() < 0 || item.getSlot() > 35) {
-            lib.getPlatform().getLogger().warn("大厅物品槽位越界：" + item.getId() + " = " + item.getSlot());
+        if (item.getSlot() < 0 || item.getSlot() > 8) {
+            lib.getPlatform().getLogger().warn("大厅快捷栏槽位必须在 0-8：" + item.getId()
+                    + " = " + item.getSlot());
             return;
         }
         ItemStack stack = MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
@@ -180,6 +182,17 @@ public final class LobbySessionService {
         LobbyConfig snapshot = this.config;
         placeholders.put("player",player == null ? "" : player.getName());
         placeholders.put("server_id",config.getServerId());
+        placeholders.put("server",config.getServerId());
+        placeholders.put("online",String.valueOf(Bukkit.getOnlinePlayers().size()));
+        String world = player == null ? "" : player.getWorld().getName();
+        String x = player == null ? "0.0" : String.format(java.util.Locale.ROOT,"%.1f",player.getLocation().getX());
+        String y = player == null ? "0.0" : String.format(java.util.Locale.ROOT,"%.1f",player.getLocation().getY());
+        String z = player == null ? "0.0" : String.format(java.util.Locale.ROOT,"%.1f",player.getLocation().getZ());
+        placeholders.put("world",world);
+        placeholders.put("x",x);
+        placeholders.put("y",y);
+        placeholders.put("z",z);
+        placeholders.put("location",world + " (" + x + ", " + y + ", " + z + ")");
         if (profile == null || !profile.isLevelAvailable()) {
             placeholders.put("points",snapshot.getLevelUnavailableLabel());
             placeholders.put("level",snapshot.getLevelUnavailableLabel());

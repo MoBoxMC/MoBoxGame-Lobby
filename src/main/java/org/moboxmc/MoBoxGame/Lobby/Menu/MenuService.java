@@ -99,6 +99,29 @@ public final class MenuService {
         player.openInventory(inventory);
     }
 
+    public void openProfile(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        LobbyConfig snapshot = this.config;
+        LobbyMenuItem item = snapshot.getInventoryItem("player-info");
+        if (item == null || !item.isEnabled()) {
+            return;
+        }
+        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.PROFILE,null);
+        Inventory inventory = Bukkit.createInventory(holder,snapshot.getProfileMenuSize(),
+                ColorCode.translate(LobbyText.plain(messages,"menu.title-profile")));
+        holder.setInventory(inventory);
+        fill(inventory,snapshot);
+        LobbyMenuItem centered = new LobbyMenuItem(item.getId(),true,snapshot.getProfileCenterSlot(),
+                item.getMaterial(),item.getData(),item.getDisplayName(),item.getLore());
+        Map<String,Object> placeholders = sessionService.itemPlaceholders(player);
+        inventory.setItem(centered.getSlot(),MaterialUtil.createItem(centered,centered.getDisplayName(),
+                centered.getLore(),placeholders));
+        putBackItem(inventory,snapshot.getProfileBackSlot());
+        player.openInventory(inventory);
+    }
+
     public void openLobbySelector(Player player) {
         if (player == null || !player.isOnline()) {
             return;
@@ -260,6 +283,14 @@ public final class MenuService {
             handleLobbySelectorClick(player,holder,slot,snapshot);
             return;
         }
+        if (holder.getType() == LobbyMenuHolder.MenuType.PROFILE) {
+            if (slot == snapshot.getProfileBackSlot()) {
+                openMain(player);
+            } else if (slot == snapshot.getProfileCenterSlot()) {
+                openProfile(player);
+            }
+            return;
+        }
         if (holder.getType() == LobbyMenuHolder.MenuType.ROOMS
                 || holder.getType() == LobbyMenuHolder.MenuType.SPECTATE) {
             if (slot == snapshot.getBackSlot()) {
@@ -309,8 +340,9 @@ public final class MenuService {
             return;
         }
         if (matches(snapshot,"player-info",slot)) {
-            sessionService.giveLobbyItems(player);
-            openMain(player);
+            if (isRightClick(clickType)) {
+                openProfile(player);
+            }
             return;
         }
         if (matches(snapshot,"leave-queue",slot)) {

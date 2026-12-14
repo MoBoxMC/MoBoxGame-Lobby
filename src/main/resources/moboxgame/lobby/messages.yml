@@ -28,6 +28,7 @@ menu:
   title-spectate: "&8观战入口 · {game}"
   title-spectate-all: "&8观战入口 · 全部游戏"
   title-lobby-selector: "&8选择大厅"
+  title-profile: "&8我的大厅资料"
   lobby-server-name: "&b{server}"
   lobby-server-lore:
     - "&7点击切换到该大厅"

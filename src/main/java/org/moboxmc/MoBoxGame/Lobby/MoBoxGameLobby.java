@@ -93,6 +93,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
                     "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
             LobbyConfig loadedConfig = new LobbyConfig();
             loadedConfig.reload(configService.getConfig());
+            logConfigWarnings(loadedConfig);
             lib = Bukkit.getServicesManager().load(LibApi.class);
             if (lib == null || !lib.isStarted()) {
                 throw new IllegalStateException("MoBoxGame-Lib 共享插件未加载或未完成启动");
@@ -247,6 +248,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             messages.refresh();
             LobbyConfig newConfig = new LobbyConfig();
             newConfig.reload(configService.getConfig());
+            logConfigWarnings(newConfig);
             this.lobbyConfig = newConfig;
             profileService.reload(newConfig);
             queueService.reload(newConfig);
@@ -358,6 +360,15 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             logger.warn(message);
         } else {
             getLogger().warning(message);
+        }
+    }
+
+    private void logConfigWarnings(LobbyConfig config) {
+        if (config == null) {
+            return;
+        }
+        for (String warning : config.getHotbarWarnings()) {
+            logWarn(warning);
         }
     }
 

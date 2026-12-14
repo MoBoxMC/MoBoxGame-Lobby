@@ -214,8 +214,7 @@ public final class LobbyPlayerListener implements Listener {
         } else if (matches(snapshot,"player-info",slot)) {
             event.setCancelled(true);
             profileService.refresh(player);
-            sessionService.giveLobbyItems(player);
-            menuService.openMain(player);
+            menuService.openProfile(player);
         } else if (matches(snapshot,"leave-queue",slot)) {
             event.setCancelled(true);
             if (queueService.leave(player,true)) {

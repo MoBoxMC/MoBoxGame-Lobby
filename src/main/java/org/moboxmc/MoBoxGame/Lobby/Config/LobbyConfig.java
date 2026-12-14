@@ -80,6 +80,9 @@ public final class LobbyConfig {
     private int mainMenuSize;
     private int roomMenuSize;
     private int spectatorMenuSize;
+    private int profileMenuSize;
+    private int profileCenterSlot;
+    private int profileBackSlot;
     private int backSlot;
     private LobbyMenuItem fillerItem;
     private LobbyMenuItem roomItem;
@@ -92,6 +95,7 @@ public final class LobbyConfig {
     private int lobbySelectorSize;
     private int lobbySelectorBackSlot;
     private final List<String> lobbySelectorServers;
+    private final List<String> hotbarWarnings;
 
     private final Map<String,LobbyMenuItem> inventoryItems;
     private final List<GameDefinition> games;
@@ -116,6 +120,7 @@ public final class LobbyConfig {
         this.npcs = new ArrayList<NpcDefinition>();
         this.joinMessageGroups = new ArrayList<JoinMessageDefinition>();
         this.lobbySelectorServers = new ArrayList<String>();
+        this.hotbarWarnings = new ArrayList<String>();
     }
 
     /**
@@ -124,6 +129,7 @@ public final class LobbyConfig {
      * @param config Lib 配置服务提供的配置快照
      */
     public void reload(Config config) {
+        this.hotbarWarnings.clear();
         this.configVersion = config.getInt("config-version",config.getInt("configVersion",1));
         this.debug = config.getBoolean("debug",false);
         this.serverId = normalizeServerId(config.getString("server-id",
@@ -215,6 +221,11 @@ public final class LobbyConfig {
         this.mainMenuSize = normalizeMenuSize(config.getInt("menu.main-size",54),54);
         this.roomMenuSize = normalizeMenuSize(config.getInt("menu.room-size",54),54);
         this.spectatorMenuSize = normalizeMenuSize(config.getInt("menu.spectator-size",54),54);
+        this.profileMenuSize = normalizeMenuSize(config.getInt("menu.profile.size",27),27);
+        this.profileCenterSlot = Math.max(0,Math.min(this.profileMenuSize - 1,
+                config.getInt("menu.profile.center-slot",13)));
+        this.profileBackSlot = Math.max(0,Math.min(this.profileMenuSize - 1,
+                config.getInt("menu.profile.back-slot",22)));
         this.backSlot = Math.max(0,Math.min(this.roomMenuSize - 1,config.getInt("menu.back-slot",49)));
         this.fillerItem = readItem(config,"menu.filler","filler",false,-1,
                 "STAINED_GLASS_PANE",7,"&8 ",new ArrayList<String>());
@@ -250,9 +261,10 @@ public final class LobbyConfig {
         this.inventoryItems.put("leave-queue",readItem(config,"lobby.inventory.leave-queue","leave-queue",
                 true,8,"BED",0,"&c离开队列",defaultLore("&7点击离开当前队列")));
         this.inventoryItems.put("spectator",readItem(config,"lobby.inventory.spectator","spectator",
-                true,18,"EYE_OF_ENDER",0,"&d观战入口",defaultLore("&7点击打开观战菜单")));
+                true,2,"EYE_OF_ENDER",0,"&d观战入口",defaultLore("&7点击打开观战菜单")));
         this.inventoryItems.put("return-lobby",readItem(config,"lobby.inventory.return-lobby","return-lobby",
-                true,26,"WATCH",0,"&a返回大厅",defaultLore("&7点击返回大厅出生点")));
+                true,6,"WATCH",0,"&a返回大厅",defaultLore("&7点击返回大厅出生点")));
+        validateHotbarSlots();
 
         loadGames(config);
 
@@ -277,6 +289,38 @@ public final class LobbyConfig {
         if (this.levelUnavailableLabel.isEmpty()) {
             this.levelUnavailableLabel = "未接入";
         }
+    }
+
+    private void validateHotbarSlots() {
+        validateHotbarItem("game-menu",0);
+        validateHotbarItem("spectator",2);
+        validateHotbarItem("player-info",4);
+        validateHotbarItem("return-lobby",6);
+        validateHotbarItem("leave-queue",8);
+        if (hideItem != null && !isHotbarSlot(hideItem.getSlot())) {
+            hotbarWarnings.add("大厅快捷栏物品 hide-players 槽位 " + hideItem.getSlot()
+                    + " 不在 0-8，已回退到 7");
+            hideItem = withSlot(hideItem,7);
+        }
+    }
+
+    private void validateHotbarItem(String id, int fallbackSlot) {
+        LobbyMenuItem item = inventoryItems.get(id);
+        if (item == null || isHotbarSlot(item.getSlot())) {
+            return;
+        }
+        hotbarWarnings.add("大厅快捷栏物品 " + id + " 槽位 " + item.getSlot()
+                + " 不在 0-8，已回退到 " + fallbackSlot);
+        inventoryItems.put(id,withSlot(item,fallbackSlot));
+    }
+
+    private boolean isHotbarSlot(int slot) {
+        return slot >= 0 && slot <= 8;
+    }
+
+    private LobbyMenuItem withSlot(LobbyMenuItem item, int slot) {
+        return new LobbyMenuItem(item.getId(),item.isEnabled(),slot,item.getMaterial(),item.getData(),
+                item.getDisplayName(),item.getLore());
     }
 
     private void loadLobbySelectorServers(Config config) {
@@ -687,6 +731,22 @@ public final class LobbyConfig {
 
     public int getSpectatorMenuSize() {
         return spectatorMenuSize;
+    }
+
+    public int getProfileMenuSize() {
+        return profileMenuSize;
+    }
+
+    public int getProfileCenterSlot() {
+        return profileCenterSlot;
+    }
+
+    public int getProfileBackSlot() {
+        return profileBackSlot;
+    }
+
+    public List<String> getHotbarWarnings() {
+        return Collections.unmodifiableList(hotbarWarnings);
     }
 
     public int getBackSlot() {

@@ -37,6 +37,13 @@ public class LobbyConfigTest {
         assertEquals(45,config.getMainSpectatorItem().getSlot());
         assertEquals(49,config.getMainLobbySelectorItem().getSlot());
         assertEquals(53,config.getMainReturnLobbyItem().getSlot());
+        assertEquals(2,config.getInventoryItem("spectator").getSlot());
+        assertEquals(6,config.getInventoryItem("return-lobby").getSlot());
+        assertEquals(7,config.getHideItem().getSlot());
+        assertEquals(27,config.getProfileMenuSize());
+        assertEquals(13,config.getProfileCenterSlot());
+        assertEquals(22,config.getProfileBackSlot());
+        assertTrue(config.getHotbarWarnings().isEmpty());
         assertTrue(config.isLobbySelectorEnabled());
         assertEquals("moboxgame.lobby.switch",config.getLobbySelectorPermission());
         assertEquals(3000L,config.getLobbySelectorCooldownMillis());
@@ -217,6 +224,36 @@ public class LobbyConfigTest {
         assertFalse(config.isSafeZoneEnabled());
         assertEquals(50.0D,config.getSafeZoneRadius(),0.0001D);
         assertEquals(-10.0D,config.getSafeZoneMinY(),0.0001D);
+    }
+
+    @Test
+    public void fallsBackLegacyHotbarSlotsToSafeShortcuts() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        Map<String,Object> lobby = new LinkedHashMap<String,Object>();
+        Map<String,Object> inventory = new LinkedHashMap<String,Object>();
+        inventory.put("spectator",itemConfig(18));
+        inventory.put("return-lobby",itemConfig(26));
+        lobby.put("inventory",inventory);
+        root.put("lobby",lobby);
+        Map<String,Object> hide = new LinkedHashMap<String,Object>();
+        Map<String,Object> hideItem = new LinkedHashMap<String,Object>();
+        hideItem.put("slot",Integer.valueOf(20));
+        hide.put("item",hideItem);
+        root.put("hide",hide);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertEquals(2,config.getInventoryItem("spectator").getSlot());
+        assertEquals(6,config.getInventoryItem("return-lobby").getSlot());
+        assertEquals(7,config.getHideItem().getSlot());
+        assertEquals(3,config.getHotbarWarnings().size());
+    }
+
+    private Map<String,Object> itemConfig(int slot) {
+        Map<String,Object> item = new LinkedHashMap<String,Object>();
+        item.put("slot",Integer.valueOf(slot));
+        return item;
     }
 
     @Test

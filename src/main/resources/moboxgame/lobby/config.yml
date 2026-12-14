@@ -370,7 +370,7 @@ lobby:
     weather: true
 
   #大厅基础物品
-  #槽位范围为 0-35，建议放在快捷栏 0-8
+  #槽位范围仅允许快捷栏 0-8；旧配置 9-35 会记录警告并回退到安全槽位
   inventory:
     #游戏选择菜单物品
     game-menu:
@@ -395,9 +395,12 @@ lobby:
         - "&7积分：&e{points}"
         - "&7等级：&a{level}"
         - "&7VIP：&d{vip}"
+        - "&7位置：&f{world} &8({x}, {y}, {z})"
         - "&7排队：&b{queue}"
+        - "&7队列状态：&e{queue_status}"
+        - "&7队列位置：&f{queue_position}"
         - ""
-        - "&8点击刷新资料"
+        - "&8右键打开我的大厅资料"
 
     #离开队列物品
     leave-queue:
@@ -416,7 +419,7 @@ lobby:
     #观战入口物品
     spectator:
       enabled: true
-      slot: 18
+      slot: 2
       material: "EYE_OF_ENDER"
       data: 0
       display-name: "&d观战入口"
@@ -427,7 +430,7 @@ lobby:
     #返回大厅物品
     return-lobby:
       enabled: true
-      slot: 26
+      slot: 6
       material: "WATCH"
       data: 0
       display-name: "&a返回大厅"
@@ -460,6 +463,17 @@ menu:
 
   #观战菜单大小，必须是 9 的倍数
   spectator-size: 54
+
+  #我的大厅资料菜单
+  profile:
+    #菜单大小，必须是 9 的倍数
+    size: 27
+
+    #资料物品中心槽位
+    center-slot: 13
+
+    #返回游戏选择按钮槽位
+    back-slot: 22
 
   #主菜单第六行动作入口
   #大厅快捷栏物品仍由 lobby.inventory 独立配置，不受这里影响

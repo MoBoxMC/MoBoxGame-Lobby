@@ -14,7 +14,8 @@ public final class LobbyMenuHolder implements InventoryHolder {
         MAIN,
         ROOMS,
         SPECTATE,
-        LOBBY_SELECTOR
+        LOBBY_SELECTOR,
+        PROFILE
     }
 
     private final MenuType type;
