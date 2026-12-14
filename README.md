@@ -9,6 +9,7 @@ MoBoxGame Spigot 1.8.8 大厅交互插件，提供游戏选择、排队、房间
 - 加入队列、离开队列、查看排队状态。
 - 查看 Proxy 同步的房间列表。
 - 显示玩家积分、等级和 VIP 信息。
+- 按权限组显示配置化玩家加入信息。
 - 返回大厅出生点和观战入口。
 - 配置与消息全部文件化，默认文件带中文注释。
 
@@ -50,6 +51,9 @@ plugins/
 |---|---|
 | `config-version` | 配置结构版本 |
 | `server-id` | 当前大厅服务器 ID，必须与 Proxy 配置一致 |
+| `join-message.enabled` | 是否替换玩家加入大厅时的默认信息，默认开启 |
+| `join-message.default` | 未命中权限组时使用的登录信息 |
+| `join-message.groups` | 按顺序匹配的权限组登录信息列表 |
 | `spawn` | 大厅出生点世界、坐标和朝向 |
 | `spawn.safe-zone.enabled` | 是否启用出生点安全区，默认开启 |
 | `spawn.safe-zone.radius` | 安全区水平半径，默认 `100` 格 |
@@ -90,6 +94,38 @@ plugins/
 ### messages.yml
 
 所有玩家提示、菜单标题、房间状态、队列状态和管理命令帮助都在 `messages.yml` 中维护。支持 `&颜色代码` 和 `{name}` 命名占位符。
+
+玩家加入大厅的登录信息单独在 `config.yml` 的 `join-message` 中配置，`messages.yml` 不重复维护。
+
+## 玩家登录信息
+
+`join-message.enabled` 默认开启，使用 `PlayerJoinEvent#setJoinMessage` 替换服务端原版加入信息；关闭后完全保留原版。
+
+`join-message.groups` 按配置文件从上到下匹配，命中第一条拥有对应权限的组后立即停止。高权限组应放在前面，`default` 组放在最后；没有命中任何组时使用 `join-message.default`。
+
+默认组：
+
+| 组 ID | 权限 |
+|---|---|
+| `admin` | `moboxgame.lobby.admin` |
+| `mvp_plus` | `group.mvp_plus` |
+| `mvp` | `group.mvp` |
+| `svip_plus` | `group.svip_plus` |
+| `svip` | `group.svip` |
+| `vip_plus` | `group.vip_plus` |
+| `vip` | `group.vip` |
+| `default` | `group.default` |
+
+支持占位符：
+
+- `{player}`：玩家名称
+- `{group}`：命中的组 ID；未命中时为 `default`
+- `{online}`：当前在线玩家数
+- `{server}`：当前 `server-id`
+
+支持 `&颜色代码`。每个玩家只显示一条登录信息，不支持额外的多行延迟提示。
+
+从旧版升级时，需要把默认模板中的 `join-message` 段合并到现有 `config.yml`；插件不会覆盖已经存在的用户配置文件。
 
 ## 大厅时间与天气
 

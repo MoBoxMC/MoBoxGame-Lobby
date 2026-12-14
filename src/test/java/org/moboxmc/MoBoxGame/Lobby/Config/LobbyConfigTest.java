@@ -63,6 +63,11 @@ public class LobbyConfigTest {
         assertEquals("queue survival",findNpc(config,"main_survival").getCommand());
         assertEquals("",findNpc(config,"village_wood").getCommand());
         assertEquals(1.8D,findNpc(config,"main_survival").getMatchRadius(),0.0001D);
+        assertTrue(config.isJoinMessageEnabled());
+        assertEquals(8,config.getJoinMessageGroups().size());
+        assertEquals("admin",config.getJoinMessageGroups().get(0).getId());
+        assertEquals("default",config.getJoinMessageGroups().get(7).getId());
+        assertEquals("group.vip",findJoinGroup(config,"vip").getPermission());
         assertNotNull(service.getMessages().getString("queue.pending",""));
     }
 
@@ -125,6 +130,15 @@ public class LobbyConfigTest {
         for (NpcDefinition npc : config.getNpcs()) {
             if (id.equals(npc.getId())) {
                 return npc;
+            }
+        }
+        return null;
+    }
+
+    private JoinMessageDefinition findJoinGroup(LobbyConfig config, String id) {
+        for (JoinMessageDefinition definition : config.getJoinMessageGroups()) {
+            if (id.equals(definition.getId())) {
+                return definition;
             }
         }
         return null;

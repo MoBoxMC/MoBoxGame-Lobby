@@ -23,6 +23,52 @@ messages:
   #修改后需要重启插件
   file: "messages.yml"
 
+#玩家加入大厅时显示的登录信息
+#只发送一条，通过 PlayerJoinEvent#setJoinMessage 替换服务端原版加入信息
+join-message:
+  #是否启用；关闭后完全保留服务端原版加入信息
+  enabled: true
+
+  #没有命中任何权限组时使用的默认文案
+  #支持 {player}、{group}、{online}、{server} 和 & 颜色代码
+  default: "&8[&b大厅&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
+  #按列表从上到下匹配，第一个命中的权限组生效
+  #高权限组放在前面，default 组放在最后
+  #每一组必须提供 id、permission、message
+  groups:
+    - id: "admin"
+      permission: "moboxgame.lobby.admin"
+      message: "&8[&c管理&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
+    - id: "mvp_plus"
+      permission: "group.mvp_plus"
+      message: "&8[&6MVP+&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
+    - id: "mvp"
+      permission: "group.mvp"
+      message: "&8[&6MVP&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
+    - id: "svip_plus"
+      permission: "group.svip_plus"
+      message: "&8[&dSVIP+&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
+    - id: "svip"
+      permission: "group.svip"
+      message: "&8[&dSVIP&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
+    - id: "vip_plus"
+      permission: "group.vip_plus"
+      message: "&8[&bVIP+&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
+    - id: "vip"
+      permission: "group.vip"
+      message: "&8[&bVIP&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
+    - id: "default"
+      permission: "group.default"
+      message: "&8[&7玩家&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+
 #大厅出生点
 spawn:
   #世界名；留空表示不自动传送

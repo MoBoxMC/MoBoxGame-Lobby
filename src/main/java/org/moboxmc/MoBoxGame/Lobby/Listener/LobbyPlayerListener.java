@@ -23,6 +23,7 @@ import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
+import org.moboxmc.MoBoxGame.Lobby.Message.JoinMessageService;
 import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
@@ -106,6 +107,10 @@ public final class LobbyPlayerListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(final PlayerJoinEvent event) {
         final Player player = event.getPlayer();
+        String joinMessage = JoinMessageService.resolve(config,player);
+        if (joinMessage != null) {
+            event.setJoinMessage(joinMessage);
+        }
         schedule(new Runnable() {
             @Override
             public void run() {

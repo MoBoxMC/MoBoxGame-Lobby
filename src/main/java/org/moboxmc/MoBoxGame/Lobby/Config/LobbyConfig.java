@@ -21,6 +21,9 @@ public final class LobbyConfig {
     private boolean debug;
     private String serverId;
     private String messagesFile;
+    private boolean joinMessageEnabled;
+    private String joinMessageDefault;
+    private final List<JoinMessageDefinition> joinMessageGroups;
 
     private SpawnPoint spawn;
     private boolean safeZoneEnabled;
@@ -95,6 +98,7 @@ public final class LobbyConfig {
         this.gamesBySlot = new LinkedHashMap<Integer,GameDefinition>();
         this.vipPermissions = new ArrayList<String>();
         this.npcs = new ArrayList<NpcDefinition>();
+        this.joinMessageGroups = new ArrayList<JoinMessageDefinition>();
     }
 
     /**
@@ -111,6 +115,10 @@ public final class LobbyConfig {
         if (this.messagesFile.isEmpty()) {
             this.messagesFile = "messages.yml";
         }
+        this.joinMessageEnabled = config.getBoolean("join-message.enabled",true);
+        this.joinMessageDefault = config.getString("join-message.default",
+                "&8[&b大厅&8] &f{player} &7加入了 &f{server}&7，当前在线 &a{online}");
+        loadJoinMessageGroups(config);
 
         this.spawn = new SpawnPoint(
                 trim(config.getString("spawn.world","world")),
@@ -218,6 +226,30 @@ public final class LobbyConfig {
         this.levelUnavailableLabel = trim(config.getString("level.unavailable-label","未接入"));
         if (this.levelUnavailableLabel.isEmpty()) {
             this.levelUnavailableLabel = "未接入";
+        }
+    }
+
+    private void loadJoinMessageGroups(Config config) {
+        this.joinMessageGroups.clear();
+        Object rawGroups = config.get("join-message.groups");
+        if (!(rawGroups instanceof List)) {
+            return;
+        }
+        List<?> groups = (List<?>) rawGroups;
+        for (int i = 0; i < groups.size(); i++) {
+            Object item = groups.get(i);
+            if (!(item instanceof Map)) {
+                continue;
+            }
+            Map<?,?> values = (Map<?,?>) item;
+            String id = trim(String.valueOf(values.get("id") == null ? "" : values.get("id")));
+            String permission = trim(String.valueOf(values.get("permission") == null
+                    ? "" : values.get("permission")));
+            String message = String.valueOf(values.get("message") == null ? "" : values.get("message"));
+            if (id.isEmpty() || permission.isEmpty() || message.trim().isEmpty()) {
+                continue;
+            }
+            this.joinMessageGroups.add(new JoinMessageDefinition(id,permission,message));
         }
     }
 
@@ -377,6 +409,18 @@ public final class LobbyConfig {
 
     public String getMessagesFile() {
         return messagesFile;
+    }
+
+    public boolean isJoinMessageEnabled() {
+        return joinMessageEnabled;
+    }
+
+    public String getJoinMessageDefault() {
+        return joinMessageDefault;
+    }
+
+    public List<JoinMessageDefinition> getJoinMessageGroups() {
+        return Collections.unmodifiableList(joinMessageGroups);
     }
 
     public SpawnPoint getSpawn() {
