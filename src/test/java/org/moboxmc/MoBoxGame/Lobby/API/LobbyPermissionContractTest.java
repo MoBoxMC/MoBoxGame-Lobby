@@ -25,6 +25,7 @@ public class LobbyPermissionContractTest {
         assertTrue(permissions.containsKey(LobbyPermissions.SPECTATE));
         assertTrue(permissions.containsKey(LobbyPermissions.HIDE));
         assertTrue(permissions.containsKey(LobbyPermissions.FLY));
+        assertTrue(permissions.containsKey(LobbyPermissions.SWITCH));
         assertTrue(permissions.containsKey(LobbyPermissions.ADMIN));
         assertTrue(permissions.containsKey(LobbyPermissions.queue("hunter")));
         assertTrue(permissions.containsKey(LobbyPermissions.queue("deathswap")));

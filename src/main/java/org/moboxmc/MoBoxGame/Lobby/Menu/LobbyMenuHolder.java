@@ -13,18 +13,21 @@ public final class LobbyMenuHolder implements InventoryHolder {
     public enum MenuType {
         MAIN,
         ROOMS,
-        SPECTATE
+        SPECTATE,
+        LOBBY_SELECTOR
     }
 
     private final MenuType type;
     private final String gameId;
     private final Map<Integer,String> roomSlots;
+    private final Map<Integer,String> serverSlots;
     private Inventory inventory;
 
     public LobbyMenuHolder(MenuType type, String gameId) {
         this.type = type;
         this.gameId = gameId;
         this.roomSlots = new LinkedHashMap<Integer,String>();
+        this.serverSlots = new LinkedHashMap<Integer,String>();
     }
 
     public MenuType getType() {
@@ -41,6 +44,14 @@ public final class LobbyMenuHolder implements InventoryHolder {
 
     public String getRoomId(int slot) {
         return this.roomSlots.get(Integer.valueOf(slot));
+    }
+
+    public void putServer(int slot, String serverName) {
+        this.serverSlots.put(Integer.valueOf(slot),serverName);
+    }
+
+    public String getServer(int slot) {
+        return this.serverSlots.get(Integer.valueOf(slot));
     }
 
     @Override

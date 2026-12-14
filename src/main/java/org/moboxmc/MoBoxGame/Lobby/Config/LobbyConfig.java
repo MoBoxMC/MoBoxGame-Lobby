@@ -66,6 +66,7 @@ public final class LobbyConfig {
     private boolean protectionAdminBypass;
 
     private boolean queuePermissionRequired;
+    private int queueStatusReminderSeconds;
     private boolean npcsEnabled;
     private boolean npcCancelTrade;
     private long npcCooldownMillis;
@@ -82,6 +83,15 @@ public final class LobbyConfig {
     private int backSlot;
     private LobbyMenuItem fillerItem;
     private LobbyMenuItem roomItem;
+    private LobbyMenuItem mainSpectatorItem;
+    private LobbyMenuItem mainLobbySelectorItem;
+    private LobbyMenuItem mainReturnLobbyItem;
+    private boolean lobbySelectorEnabled;
+    private String lobbySelectorPermission;
+    private long lobbySelectorCooldownMillis;
+    private int lobbySelectorSize;
+    private int lobbySelectorBackSlot;
+    private final List<String> lobbySelectorServers;
 
     private final Map<String,LobbyMenuItem> inventoryItems;
     private final List<GameDefinition> games;
@@ -105,6 +115,7 @@ public final class LobbyConfig {
         this.vipPermissions = new ArrayList<String>();
         this.npcs = new ArrayList<NpcDefinition>();
         this.joinMessageGroups = new ArrayList<JoinMessageDefinition>();
+        this.lobbySelectorServers = new ArrayList<String>();
     }
 
     /**
@@ -190,6 +201,8 @@ public final class LobbyConfig {
         this.protectionAdminBypass = config.getBoolean("lobby.protection.admin-bypass",true);
 
         this.queuePermissionRequired = config.getBoolean("queue.permission-required",false);
+        this.queueStatusReminderSeconds = Math.max(0,Math.min(3600,
+                config.getInt("queue.status-reminder-seconds",10)));
         this.npcsEnabled = config.getBoolean("npcs.enabled",true);
         this.npcCancelTrade = config.getBoolean("npcs.cancel-trade",true);
         this.npcCooldownMillis = Math.max(0L,config.getLong("npcs.cooldown-millis",1000L));
@@ -207,6 +220,27 @@ public final class LobbyConfig {
                 "STAINED_GLASS_PANE",7,"&8 ",new ArrayList<String>());
         this.roomItem = readItem(config,"menu.room-item","room",false,0,
                 "WOOL",0,"{room_id}",new ArrayList<String>());
+        this.mainSpectatorItem = readItem(config,"menu.main-items.spectator","main-spectator",true,45,
+                "EYE_OF_ENDER",0,"&d观战入口",
+                defaultLore("&7查看正在运行或等待中的房间","&8点击打开观战菜单"));
+        this.mainLobbySelectorItem = readItem(config,"menu.lobby-selector","lobby-selector",true,49,
+                "NETHER_STAR",0,"&b选择大厅",
+                defaultLore("&7切换到其他大厅服务器","&8点击打开大厅列表"));
+        this.mainReturnLobbyItem = readItem(config,"menu.main-items.return-lobby","main-return-lobby",true,53,
+                "WATCH",0,"&a返回大厅",
+                defaultLore("&7回到大厅出生点","&8点击发送回大厅请求"));
+        this.lobbySelectorEnabled = config.getBoolean("menu.lobby-selector.enabled",true);
+        this.lobbySelectorPermission = trim(config.getString("menu.lobby-selector.permission",
+                LobbyPermissions.SWITCH));
+        if (this.lobbySelectorPermission.isEmpty()) {
+            this.lobbySelectorPermission = LobbyPermissions.SWITCH;
+        }
+        this.lobbySelectorCooldownMillis = Math.max(0L,Math.min(60000L,
+                config.getLong("menu.lobby-selector.cooldown-millis",3000L)));
+        this.lobbySelectorSize = normalizeMenuSize(config.getInt("menu.lobby-selector.size",27),27);
+        this.lobbySelectorBackSlot = Math.max(0,Math.min(this.lobbySelectorSize - 1,
+                config.getInt("menu.lobby-selector.back-slot",22)));
+        loadLobbySelectorServers(config);
 
         this.inventoryItems.clear();
         this.inventoryItems.put("game-menu",readItem(config,"lobby.inventory.game-menu","game-menu",
@@ -242,6 +276,18 @@ public final class LobbyConfig {
         this.levelUnavailableLabel = trim(config.getString("level.unavailable-label","未接入"));
         if (this.levelUnavailableLabel.isEmpty()) {
             this.levelUnavailableLabel = "未接入";
+        }
+    }
+
+    private void loadLobbySelectorServers(Config config) {
+        this.lobbySelectorServers.clear();
+        List<String> configured = config.getStringList("menu.lobby-selector.servers");
+        for (int i = 0; i < configured.size(); i++) {
+            String server = trim(configured.get(i)).toLowerCase(Locale.ROOT);
+            if (server.matches("[a-zA-Z0-9_-]{1,64}")
+                    && !this.lobbySelectorServers.contains(server)) {
+                this.lobbySelectorServers.add(server);
+            }
         }
     }
 
@@ -595,6 +641,10 @@ public final class LobbyConfig {
         return queuePermissionRequired;
     }
 
+    public int getQueueStatusReminderSeconds() {
+        return queueStatusReminderSeconds;
+    }
+
     public boolean isNpcsEnabled() {
         return npcsEnabled;
     }
@@ -649,6 +699,49 @@ public final class LobbyConfig {
 
     public LobbyMenuItem getRoomItem() {
         return roomItem;
+    }
+
+    public LobbyMenuItem getMainSpectatorItem() {
+        return mainSpectatorItem;
+    }
+
+    public LobbyMenuItem getMainLobbySelectorItem() {
+        return mainLobbySelectorItem;
+    }
+
+    public LobbyMenuItem getMainReturnLobbyItem() {
+        return mainReturnLobbyItem;
+    }
+
+    public boolean isLobbySelectorEnabled() {
+        return lobbySelectorEnabled;
+    }
+
+    public String getLobbySelectorPermission() {
+        return lobbySelectorPermission;
+    }
+
+    public long getLobbySelectorCooldownMillis() {
+        return lobbySelectorCooldownMillis;
+    }
+
+    public int getLobbySelectorSize() {
+        return lobbySelectorSize;
+    }
+
+    public int getLobbySelectorBackSlot() {
+        return lobbySelectorBackSlot;
+    }
+
+    public List<String> getLobbySelectorServers() {
+        return Collections.unmodifiableList(lobbySelectorServers);
+    }
+
+    public boolean isLobbySelectorServerAllowed(String serverName) {
+        if (serverName == null) {
+            return false;
+        }
+        return lobbySelectorServers.contains(serverName.trim().toLowerCase(Locale.ROOT));
     }
 
     public LobbyMenuItem getInventoryItem(String id) {

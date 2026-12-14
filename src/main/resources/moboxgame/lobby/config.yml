@@ -294,6 +294,10 @@ queue:
   #开启后只检查大厅配置中的权限，不影响 VIP 优先队列或 Proxy 权限判断
   permission-required: false
 
+  #排队状态提醒间隔，单位秒；设为 0 关闭
+  #仅对 QUEUED/PENDING 玩家发送，不与状态变更消息连续刷屏
+  status-reminder-seconds: 10
+
 #大厅游戏模式
 gamemode:
   #是否强制大厅玩家使用指定游戏模式
@@ -456,6 +460,61 @@ menu:
 
   #观战菜单大小，必须是 9 的倍数
   spectator-size: 54
+
+  #主菜单第六行动作入口
+  #大厅快捷栏物品仍由 lobby.inventory 独立配置，不受这里影响
+  main-items:
+    #观战入口固定第六行左侧
+    spectator:
+      enabled: true
+      slot: 45
+      material: "EYE_OF_ENDER"
+      data: 0
+      display-name: "&d观战入口"
+      lore:
+        - "&7查看正在运行或等待中的房间"
+        - "&8点击打开观战菜单"
+
+    #返回大厅固定第六行右侧
+    return-lobby:
+      enabled: true
+      slot: 53
+      material: "WATCH"
+      data: 0
+      display-name: "&a返回大厅"
+      lore:
+        - "&7回到大厅出生点"
+        - "&8点击发送回大厅请求"
+
+  #选择大厅按钮与大厅列表
+  #按钮默认位于第六行中间 49 格
+  #servers 必须只填写 Proxy 中的大厅服务器名，不要填写游戏服或登录服
+  lobby-selector:
+    enabled: true
+    slot: 49
+    material: "NETHER_STAR"
+    data: 0
+    display-name: "&b选择大厅"
+    lore:
+      - "&7切换到其他大厅服务器"
+      - "&8点击打开大厅列表"
+
+    #请求切换所需的权限
+    permission: "moboxgame.lobby.switch"
+
+    #同一玩家两次切换请求的最小间隔，单位毫秒
+    cooldown-millis: 3000
+
+    #大厅菜单大小必须是 9 的倍数
+    size: 27
+
+    #大厅列表返回按钮槽位
+    back-slot: 22
+
+    #按列表生成大厅入口，不硬编码服务器
+    servers:
+      - "lobby-01"
+      - "lobby-02"
 
   #空白槽位填充物
   filler:

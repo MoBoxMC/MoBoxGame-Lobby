@@ -51,6 +51,9 @@ permissions:
   moboxgame.lobby.fly:
     description: 允许切换大厅飞行
     default: false
+  moboxgame.lobby.switch:
+    description: 允许通过大厅菜单切换到其他大厅服务器
+    default: true
   moboxgame.lobby.queue.hunter:
     description: 允许加入猎人游戏队列
     default: true

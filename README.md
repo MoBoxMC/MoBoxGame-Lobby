@@ -66,6 +66,7 @@ plugins/
 | `spawn.safe-zone.radius` | 安全区水平半径，默认 `100` 格 |
 | `spawn.safe-zone.min-y` | 最低允许 Y 坐标，默认 `0` |
 | `queue.permission-required` | 是否检查游戏排队权限，默认关闭 |
+| `queue.status-reminder-seconds` | QUEUED/PENDING 状态提醒间隔，默认 `10` 秒 |
 | `world.fixed-time.enabled` | 是否固定大厅世界时间，默认启用 |
 | `world.fixed-time.time` | 固定时间刻，默认 `6000`，即正午 |
 | `world.weather.disable-weather-cycle` | 是否关闭大厅世界天气变化，默认关闭 |
@@ -92,6 +93,8 @@ plugins/
 | `lobby.inventory` | 五个大厅基础物品的槽位、材料、名称和 Lore |
 | `rooms` | 房间列表刷新间隔和菜单刷新行为 |
 | `menu` | 菜单大小、填充物、房间图标、返回按钮和游戏入口 |
+| `menu.main-items` | 主菜单第六行观战入口和返回大厅入口 |
+| `menu.lobby-selector` | 第六行选择大厅按钮、允许的大厅列表、权限和冷却 |
 | `menu.games` | 游戏 ID、槽位、图标、排队权限和观战开关 |
 | `vip` | VIP 状态显示和权限回退 |
 | `level` | 积分/等级读取和缓存 |
@@ -194,8 +197,22 @@ plugins/
 - 玩家资料物品：刷新积分、等级、VIP 和排队信息。
 - 离开队列物品：离开当前游戏队列。
 - 隐藏其他玩家物品：切换大厅其他玩家的实体可见性。
-- 观战入口物品：打开全部游戏的观战菜单。
-- 返回大厅物品：回到大厅出生点并请求 Proxy 返回大厅。
+- 第六行左侧观战入口：打开全部游戏的观战菜单。
+- 第六行中间选择大厅按钮：打开大厅服务器列表。
+- 第六行右侧返回大厅：回到大厅出生点并请求 Proxy 返回大厅。
+
+### 选择大厅
+
+`menu.lobby-selector.servers` 只应填写 Proxy 中的大厅服务器名，例如 `lobby-01`、`lobby-02`，不要填写 Login 或游戏服。
+
+- 点击列表中的服务器后，Lobby 优先发送 BungeeCord 标准 `Connect` 插件消息，等价于 `/server <name>`。
+- 如果当前 Spigot 无法发送插件消息，会尝试执行玩家侧的 `server <name>` 命令。
+- 请求需要 `moboxgame.lobby.switch` 权限，并受 `menu.lobby-selector.cooldown-millis` 限制。
+- 排队中、当前服务器或配置列表之外的服务器不会发送切换请求。
+- 发送失败会显示失败提示，不会伪造切换成功。
+- Spigot 侧无法收到 BungeeCord 的最终路由 ACK；“已请求切换”只表示请求已成功交给插件消息或回退命令，实际传送仍由 Proxy 完成。
+
+从旧版升级时，需要合并 `menu.main-items` 和 `menu.lobby-selector` 配置。
 
 ### 房间列表
 
@@ -244,6 +261,8 @@ plugins/
 - 排队失败原因以 Proxy 返回的提示为准。
 
 `queue.permission-required` 默认关闭，所有玩家会直接把排队请求发送给 Proxy。开启后才检查 `menu.games.<游戏ID>.queue-permission`；不会改变 VIP 优先队列或 Proxy 端权限判断。
+
+`queue.status-reminder-seconds` 默认每 10 秒提醒一次 QUEUED/PENDING 状态。提醒包含游戏、状态、位置和预计等待；PENDING 显示“等待确认”。已有状态变更消息会在短时间内抑制提醒，离开队列、传送、退出服务器或状态清理后不再提醒。
 
 从旧版升级时，请把默认模板中的 `queue.pending`、`queue.already-other` 和 `queue.queue-state.PENDING` 合并到现有 `messages.yml`。插件不会覆盖已经存在的用户消息文件。
 
@@ -336,6 +355,7 @@ NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生�
 | `moboxgame.lobby.spectate` | 允许 | 使用观战入口 |
 | `moboxgame.lobby.hide` | 允许 | 使用 `/hide` 隐藏或显示其他玩家 |
 | `moboxgame.lobby.fly` | 禁止 | 切换大厅飞行；可后续授予 VIP 组 |
+| `moboxgame.lobby.switch` | 允许 | 通过选择大厅菜单切换大厅服务器 |
 | `moboxgame.lobby.queue.hunter` | 允许 | 加入猎人游戏队列 |
 | `moboxgame.lobby.queue.deathswap` | 允许 | 加入死亡交换队列 |
 | `moboxgame.lobby.queue.bedwars` | 允许 | 加入起床战争队列 |
@@ -370,6 +390,10 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 ### 无法加入某个游戏队列
 
 检查玩家是否拥有该游戏配置的 `queue-permission`，以及 Proxy 是否正常处理排队请求。
+
+### 选择大厅没有反应
+
+确认玩家拥有 `moboxgame.lobby.switch`，`menu.lobby-selector.servers` 只包含大厅服务器名，并检查 BungeeCord 插件消息通道或服务端 `server` 命令是否可用。排队中不能切换大厅。
 
 ### 积分或等级显示“未接入”
 

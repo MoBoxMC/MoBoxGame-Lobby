@@ -104,6 +104,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             profileService = new PlayerProfileService(this,lib,loadedConfig);
             networkService = new NetworkService(lib,loadedConfig.getServerId());
             queueService = new QueueService(lib,messages,networkService,profileService,loadedConfig);
+            queueService.start();
             roomService = new RoomService(messages,networkService,roomCache,queueService,loadedConfig);
             worldService = new LobbyWorldService(lib,loadedConfig);
             npcService = new NpcService(lib,messages,worldService,loadedConfig);
@@ -112,7 +113,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             sessionService = new LobbySessionService(lib,messages,networkService,profileService,queueService,
                     visibilityService,loadedConfig);
             menuService = new MenuService(lib,messages,networkService,roomCache,roomService,queueService,
-                    sessionService,loadedConfig);
+                    sessionService,this,loadedConfig);
             messageHandler = new LobbyMessageHandler(this,lib,queueService,roomCache,menuService,sessionService);
 
             registerProtocol();
@@ -153,6 +154,9 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         }
         if (playerListener != null) {
             playerListener.cancelTasks();
+        }
+        if (queueService != null) {
+            queueService.shutdown();
         }
         if (lib != null && messageHandler != null) {
             lib.getMessageBus().unregister(messageHandler);

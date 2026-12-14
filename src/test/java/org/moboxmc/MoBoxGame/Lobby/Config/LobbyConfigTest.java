@@ -34,6 +34,14 @@ public class LobbyConfigTest {
         assertEquals(15,config.getGame("bedwars").getMenuItem().getSlot());
         assertEquals(54,config.getMainMenuSize());
         assertEquals(54,config.getRoomMenuSize());
+        assertEquals(45,config.getMainSpectatorItem().getSlot());
+        assertEquals(49,config.getMainLobbySelectorItem().getSlot());
+        assertEquals(53,config.getMainReturnLobbyItem().getSlot());
+        assertTrue(config.isLobbySelectorEnabled());
+        assertEquals("moboxgame.lobby.switch",config.getLobbySelectorPermission());
+        assertEquals(3000L,config.getLobbySelectorCooldownMillis());
+        assertEquals(2,config.getLobbySelectorServers().size());
+        assertTrue(config.isLobbySelectorServerAllowed("lobby-02"));
         assertTrue(config.getInventoryItem("game-menu").isEnabled());
         assertEquals(3,config.getVipPermissions().size());
         assertTrue(config.isVipUseApi());
@@ -43,6 +51,7 @@ public class LobbyConfigTest {
         assertNotNull(config.getHideItem());
         assertTrue(config.isProtectPvp());
         assertFalse(config.isQueuePermissionRequired());
+        assertEquals(10,config.getQueueStatusReminderSeconds());
         assertTrue(config.isSafeZoneEnabled());
         assertEquals(100.0D,config.getSafeZoneRadius(),0.0001D);
         assertEquals(0.0D,config.getSafeZoneMinY(),0.0001D);
@@ -208,6 +217,36 @@ public class LobbyConfigTest {
         assertFalse(config.isSafeZoneEnabled());
         assertEquals(50.0D,config.getSafeZoneRadius(),0.0001D);
         assertEquals(-10.0D,config.getSafeZoneMinY(),0.0001D);
+    }
+
+    @Test
+    public void supportsCustomLobbySelectorAndQueueReminderSettings() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        Map<String,Object> queue = new LinkedHashMap<String,Object>();
+        queue.put("status-reminder-seconds",Integer.valueOf(4));
+        root.put("queue",queue);
+        Map<String,Object> menu = new LinkedHashMap<String,Object>();
+        Map<String,Object> selector = new LinkedHashMap<String,Object>();
+        selector.put("enabled",Boolean.FALSE);
+        selector.put("permission","custom.lobby.switch");
+        selector.put("cooldown-millis",Long.valueOf(5000L));
+        selector.put("size",Integer.valueOf(54));
+        selector.put("back-slot",Integer.valueOf(49));
+        selector.put("servers",java.util.Arrays.asList("lobby-03","lobby-04"));
+        menu.put("lobby-selector",selector);
+        root.put("menu",menu);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertEquals(4,config.getQueueStatusReminderSeconds());
+        assertFalse(config.isLobbySelectorEnabled());
+        assertEquals("custom.lobby.switch",config.getLobbySelectorPermission());
+        assertEquals(5000L,config.getLobbySelectorCooldownMillis());
+        assertEquals(54,config.getLobbySelectorSize());
+        assertEquals(49,config.getLobbySelectorBackSlot());
+        assertEquals(2,config.getLobbySelectorServers().size());
+        assertTrue(config.isLobbySelectorServerAllowed("lobby-04"));
     }
 
     @Test

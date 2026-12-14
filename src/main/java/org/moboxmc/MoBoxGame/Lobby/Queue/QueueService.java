@@ -1,5 +1,6 @@
 package org.moboxmc.MoBoxGame.Lobby.Queue;
 
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
@@ -7,6 +8,7 @@ import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.PlayerConnectFailedPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.PlayerConnectPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.QueueStatusPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomReserveResultPayload;
+import org.moboxmc.MoBoxGame.Lib.Platform.LibTask;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
@@ -18,6 +20,7 @@ import org.moboxmc.MoBoxGame.Lobby.Util.TimeFormatUtil;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 大厅本地排队状态机。
@@ -27,13 +30,16 @@ import java.util.UUID;
  */
 public final class QueueService {
     private static final long STATUS_CONFIRM_DELAY_MILLIS = 500L;
+    private static final long REMINDER_SUPPRESS_MILLIS = 2000L;
 
     private final LibApi lib;
     private final MessageService messages;
     private final NetworkService network;
     private final PlayerProfileService profileService;
     private final QueueStateStore state;
+    private final Map<UUID,Long> lastStatusNoticeAt;
     private volatile LobbyConfig config;
+    private volatile LibTask statusReminderTask;
 
     public QueueService(LibApi lib, MessageService messages, NetworkService network,
                         PlayerProfileService profileService, LobbyConfig config) {
@@ -43,10 +49,83 @@ public final class QueueService {
         this.profileService = profileService;
         this.config = config;
         this.state = new QueueStateStore();
+        this.lastStatusNoticeAt = new ConcurrentHashMap<UUID,Long>();
+    }
+
+    public void start() {
+        restartStatusReminderTask();
+    }
+
+    public void shutdown() {
+        if (statusReminderTask != null) {
+            statusReminderTask.cancel();
+            statusReminderTask = null;
+        }
+        lastStatusNoticeAt.clear();
     }
 
     public void reload(LobbyConfig newConfig) {
         this.config = newConfig;
+        restartStatusReminderTask();
+    }
+
+    private void restartStatusReminderTask() {
+        if (statusReminderTask != null) {
+            statusReminderTask.cancel();
+            statusReminderTask = null;
+        }
+        int seconds = config.getQueueStatusReminderSeconds();
+        if (seconds <= 0) {
+            return;
+        }
+        statusReminderTask = lib.getPlatform().getScheduler().runSyncTimer(new Runnable() {
+            @Override
+            public void run() {
+                sendStatusReminders();
+            }
+        },seconds * 1000L,seconds * 1000L);
+    }
+
+    private void sendStatusReminders() {
+        long now = System.currentTimeMillis();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID playerUuid = player.getUniqueId();
+            QueueEntry entry = state.getEntry(playerUuid);
+            PendingQueueRequest pending = state.getPending(playerUuid);
+            String gameId;
+            String status;
+            int position;
+            long waitMillis;
+            if (entry != null) {
+                if (!"QUEUED".equals(entry.getStatus())) {
+                    continue;
+                }
+                gameId = entry.getGameId();
+                status = entry.getStatus();
+                position = entry.getPosition();
+                waitMillis = entry.getEstimatedWaitMillis();
+            } else if (pending != null) {
+                gameId = pending.getGameId();
+                status = "PENDING";
+                position = -1;
+                waitMillis = -1L;
+            } else {
+                continue;
+            }
+            Long last = lastStatusNoticeAt.get(playerUuid);
+            if (last != null && now - last.longValue() < REMINDER_SUPPRESS_MILLIS) {
+                continue;
+            }
+            Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+            placeholders.put("game",gameId);
+            placeholders.put("state",displayStatus(status));
+            placeholders.put("position",position <= 0 ? "--" : String.valueOf(position));
+            placeholders.put("wait",waitMillis < 0L
+                    ? LobbyText.plain(messages,"time.unknown")
+                    : TimeFormatUtil.formatMillis(messages,waitMillis));
+            player.sendMessage(LobbyText.prefixed(messages,"queue.status-reminder",placeholders));
+            lastStatusNoticeAt.put(playerUuid,Long.valueOf(now));
+        }
     }
 
     public boolean join(Player player, GameDefinition game) {
@@ -88,6 +167,7 @@ public final class QueueService {
             return false;
         }
         state.beginPending(playerUuid,game.getGameId());
+        lastStatusNoticeAt.remove(playerUuid);
         player.sendMessage(LobbyText.prefixed(messages,"queue.pending",game.getGameId()));
         requestStatusAfterJoin(playerUuid,game.getGameId());
         return true;
@@ -123,6 +203,7 @@ public final class QueueService {
         UUID playerUuid = player.getUniqueId();
         QueueEntry entry = state.removeEntry(playerUuid);
         PendingQueueRequest pending = state.removePending(playerUuid);
+        lastStatusNoticeAt.remove(playerUuid);
         String gameId = entry != null ? entry.getGameId() : pending == null ? null : pending.getGameId();
         if (gameId == null) {
             if (notify) {
@@ -158,7 +239,7 @@ public final class QueueService {
         String status = payload.getStatus() == null
                 ? "UNKNOWN" : payload.getStatus().toUpperCase(java.util.Locale.ROOT);
         if ("NOT_QUEUED".equals(status)) {
-            state.clear(playerUuid);
+            clearState(playerUuid);
             return;
         }
         if ("QUEUED".equals(status)) {
@@ -177,7 +258,7 @@ public final class QueueService {
             return;
         }
         if (isTerminalStatus(status)) {
-            state.clear(playerUuid);
+            clearState(playerUuid);
             return;
         }
 
@@ -221,7 +302,7 @@ public final class QueueService {
         if (payload == null || payload.getPlayerUuid() == null) {
             return;
         }
-        state.clear(payload.getPlayerUuid());
+        clearState(payload.getPlayerUuid());
         Player player = org.bukkit.Bukkit.getPlayer(payload.getPlayerUuid());
         if (player != null && player.isOnline()) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
@@ -234,7 +315,7 @@ public final class QueueService {
         if (payload == null || payload.getPlayerUuid() == null) {
             return;
         }
-        state.clear(payload.getPlayerUuid());
+        clearState(payload.getPlayerUuid());
         Player player = org.bukkit.Bukkit.getPlayer(payload.getPlayerUuid());
         if (player != null && player.isOnline()) {
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
@@ -245,13 +326,20 @@ public final class QueueService {
     }
 
     public void onQuit(UUID playerUuid) {
-        state.clear(playerUuid);
+        clearState(playerUuid);
     }
 
     public boolean clearLocal(UUID playerUuid) {
         boolean hadState = state.hasAny(playerUuid);
-        state.clear(playerUuid);
+        clearState(playerUuid);
         return hadState;
+    }
+
+    private void clearState(UUID playerUuid) {
+        state.clear(playerUuid);
+        if (playerUuid != null) {
+            lastStatusNoticeAt.remove(playerUuid);
+        }
     }
 
     public QueueEntry getEntry(UUID playerUuid) {
@@ -340,6 +428,7 @@ public final class QueueService {
         placeholders.put("position",payload.getPosition() <= 0 ? "--" : String.valueOf(payload.getPosition()));
         placeholders.put("wait",TimeFormatUtil.formatMillis(messages,payload.getEstimatedWaitMillis()));
         player.sendMessage(LobbyText.prefixed(messages,"queue.status-update",placeholders));
+        lastStatusNoticeAt.put(playerUuid,Long.valueOf(System.currentTimeMillis()));
     }
 
     private boolean isTerminalStatus(String status) {

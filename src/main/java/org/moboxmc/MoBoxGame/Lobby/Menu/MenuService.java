@@ -6,6 +6,7 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 import org.moboxmc.MoBoxGame.Lib.Message.ColorCode;
 import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
@@ -15,6 +16,7 @@ import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
 import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
+import org.moboxmc.MoBoxGame.Lobby.Network.ProxyServerSwitchService;
 import org.moboxmc.MoBoxGame.Lobby.Queue.PendingQueueRequest;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueEntry;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
@@ -40,12 +42,13 @@ public final class MenuService {
     private final RoomService roomService;
     private final QueueService queueService;
     private final LobbySessionService sessionService;
+    private final ProxyServerSwitchService serverSwitchService;
     private volatile LobbyConfig config;
     private volatile long lastOpenMenuRefreshAt;
 
     public MenuService(LibApi lib, MessageService messages, NetworkService network, RoomCache roomCache,
                        RoomService roomService, QueueService queueService,
-                       LobbySessionService sessionService, LobbyConfig config) {
+                       LobbySessionService sessionService, Plugin plugin, LobbyConfig config) {
         this.lib = lib;
         this.messages = messages;
         this.network = network;
@@ -53,12 +56,14 @@ public final class MenuService {
         this.roomService = roomService;
         this.queueService = queueService;
         this.sessionService = sessionService;
+        this.serverSwitchService = new ProxyServerSwitchService(plugin,config);
         this.config = config;
         this.lastOpenMenuRefreshAt = 0L;
     }
 
     public void reload(LobbyConfig newConfig) {
         this.config = newConfig;
+        serverSwitchService.reload(newConfig);
     }
 
     public void openMain(Player player) {
@@ -76,9 +81,6 @@ public final class MenuService {
         putInventoryItem(inventory,player,"game-menu",itemPlaceholders,snapshot);
         putInventoryItem(inventory,player,"player-info",itemPlaceholders,snapshot);
         putInventoryItem(inventory,player,"leave-queue",itemPlaceholders,snapshot);
-        putInventoryItem(inventory,player,"spectator",itemPlaceholders,snapshot);
-        putInventoryItem(inventory,player,"return-lobby",itemPlaceholders,snapshot);
-
         List<GameDefinition> games = snapshot.getGames();
         for (int i = 0; i < games.size(); i++) {
             GameDefinition game = games.get(i);
@@ -90,6 +92,69 @@ public final class MenuService {
             Map<String,Object> placeholders = gamePlaceholders(game,player);
             inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders));
         }
+        //第六行动作入口最后绘制，保证固定布局不会被游戏入口配置意外覆盖
+        putMainItem(inventory,snapshot.getMainSpectatorItem(),itemPlaceholders);
+        putMainItem(inventory,snapshot.getMainLobbySelectorItem(),itemPlaceholders);
+        putMainItem(inventory,snapshot.getMainReturnLobbyItem(),itemPlaceholders);
+        player.openInventory(inventory);
+    }
+
+    public void openLobbySelector(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        LobbyConfig snapshot = this.config;
+        if (!snapshot.isLobbySelectorEnabled()) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.lobby-selector-disabled"));
+            return;
+        }
+        if (!player.hasPermission(snapshot.getLobbySelectorPermission())) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-no-permission"));
+            return;
+        }
+        List<String> servers = snapshot.getLobbySelectorServers();
+        if (servers.isEmpty()) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.lobby-selector-empty"));
+            return;
+        }
+
+        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.LOBBY_SELECTOR,null);
+        Inventory inventory = Bukkit.createInventory(holder,snapshot.getLobbySelectorSize(),
+                ColorCode.translate(LobbyText.plain(messages,"menu.title-lobby-selector")));
+        holder.setInventory(inventory);
+        fill(inventory,snapshot);
+
+        LobbyMenuItem icon = snapshot.getMainLobbySelectorItem();
+        String material = icon == null ? "NETHER_STAR" : icon.getMaterial();
+        int data = icon == null ? 0 : icon.getData();
+        int slot = Math.min(10,inventory.getSize() - 1);
+        for (int i = 0; i < servers.size(); i++) {
+            int attempts = 0;
+            while (attempts < inventory.getSize()
+                    && (slot < 0 || slot >= inventory.getSize()
+                    || slot == snapshot.getLobbySelectorBackSlot()
+                    || holder.getServer(slot) != null)) {
+                slot++;
+                if (slot >= inventory.getSize()) {
+                    slot = 0;
+                }
+                attempts++;
+            }
+            if (attempts >= inventory.getSize()) {
+                break;
+            }
+            String server = servers.get(i);
+            Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+            placeholders.put("server",server);
+            LobbyMenuItem serverItem = new LobbyMenuItem("lobby-" + server,true,slot,material,data,
+                    LobbyText.plain(messages,"menu.lobby-server-name",placeholders),
+                    messages.getList("menu.lobby-server-lore"));
+            inventory.setItem(slot,MaterialUtil.createItem(serverItem,serverItem.getDisplayName(),
+                    serverItem.getLore(),placeholders));
+            holder.putServer(slot,server);
+            slot++;
+        }
+        putBackItem(inventory,snapshot.getLobbySelectorBackSlot());
         player.openInventory(inventory);
     }
 
@@ -191,6 +256,10 @@ public final class MenuService {
             handleMainClick(player,holder,slot,event.getClick(),snapshot);
             return;
         }
+        if (holder.getType() == LobbyMenuHolder.MenuType.LOBBY_SELECTOR) {
+            handleLobbySelectorClick(player,holder,slot,snapshot);
+            return;
+        }
         if (holder.getType() == LobbyMenuHolder.MenuType.ROOMS
                 || holder.getType() == LobbyMenuHolder.MenuType.SPECTATE) {
             if (slot == snapshot.getBackSlot()) {
@@ -206,6 +275,19 @@ public final class MenuService {
 
     private void handleMainClick(Player player, LobbyMenuHolder holder, int slot,
                                  ClickType clickType, LobbyConfig snapshot) {
+        if (matchesMain(snapshot.getMainLobbySelectorItem(),slot)) {
+            openLobbySelector(player);
+            return;
+        }
+        if (matchesMain(snapshot.getMainSpectatorItem(),slot)) {
+            openSpectate(player,null);
+            return;
+        }
+        if (matchesMain(snapshot.getMainReturnLobbyItem(),slot)) {
+            player.closeInventory();
+            sessionService.returnToSpawn(player,true);
+            return;
+        }
         GameDefinition game = snapshot.getGameBySlot(slot);
         if (game != null) {
             if (!game.isQueueEnabled()) {
@@ -238,13 +320,38 @@ public final class MenuService {
             }
             return;
         }
-        if (matches(snapshot,"spectator",slot)) {
-            openSpectate(player,null);
+    }
+
+    private void handleLobbySelectorClick(Player player, LobbyMenuHolder holder, int slot,
+                                          LobbyConfig snapshot) {
+        if (slot == snapshot.getLobbySelectorBackSlot()) {
+            openMain(player);
             return;
         }
-        if (matches(snapshot,"return-lobby",slot)) {
+        String server = holder.getServer(slot);
+        if (server == null) {
+            return;
+        }
+        if (queueService.isQueued(player.getUniqueId()) || queueService.isPending(player.getUniqueId())) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-queue-active"));
+            return;
+        }
+        ProxyServerSwitchService.Result result = serverSwitchService.request(player,server);
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        placeholders.put("server",server);
+        if (result == ProxyServerSwitchService.Result.SUCCESS) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-requested",placeholders));
             player.closeInventory();
-            sessionService.returnToSpawn(player,true);
+        } else if (result == ProxyServerSwitchService.Result.NO_PERMISSION) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-no-permission"));
+        } else if (result == ProxyServerSwitchService.Result.CURRENT_SERVER) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-current",placeholders));
+        } else if (result == ProxyServerSwitchService.Result.COOLDOWN) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-cooldown"));
+        } else if (result == ProxyServerSwitchService.Result.DISABLED) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.lobby-selector-disabled"));
+        } else {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-failed",placeholders));
         }
     }
 
@@ -364,6 +471,14 @@ public final class MenuService {
         inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),itemPlaceholders));
     }
 
+    private void putMainItem(Inventory inventory, LobbyMenuItem item, Map<String,Object> placeholders) {
+        if (item == null || !item.isEnabled() || item.getSlot() < 0 || item.getSlot() >= inventory.getSize()) {
+            return;
+        }
+        inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),
+                item.getLore(),placeholders));
+    }
+
     private Map<String,Object> gamePlaceholders(GameDefinition game, Player player) {
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
         placeholders.put("game_id",game.getGameId());
@@ -408,7 +523,10 @@ public final class MenuService {
     }
 
     private void putBackItem(Inventory inventory, LobbyConfig snapshot) {
-        int slot = snapshot.getBackSlot();
+        putBackItem(inventory,snapshot.getBackSlot());
+    }
+
+    private void putBackItem(Inventory inventory, int slot) {
         if (slot < 0 || slot >= inventory.getSize()) {
             return;
         }
@@ -432,6 +550,10 @@ public final class MenuService {
 
     private boolean matches(LobbyConfig snapshot, String itemId, int slot) {
         LobbyMenuItem item = snapshot.getInventoryItem(itemId);
+        return item != null && item.isEnabled() && item.getSlot() == slot;
+    }
+
+    private boolean matchesMain(LobbyMenuItem item, int slot) {
         return item != null && item.isEnabled() && item.getSlot() == slot;
     }
 
