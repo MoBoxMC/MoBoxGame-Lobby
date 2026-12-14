@@ -10,6 +10,7 @@ MoBoxGame Spigot 1.8.8 大厅交互插件，提供游戏选择、排队、房间
 - 查看 Proxy 同步的房间列表。
 - 显示玩家积分、等级和 VIP 信息。
 - 按权限组显示配置化玩家加入信息。
+- 玩家进入大厅时显示无伤害烟雾效果。
 - 返回大厅出生点和观战入口。
 - 配置与消息全部文件化，默认文件带中文注释。
 
@@ -54,6 +55,12 @@ plugins/
 | `join-message.enabled` | 是否替换玩家加入大厅时的默认信息，默认开启 |
 | `join-message.default` | 未命中权限组时使用的登录信息 |
 | `join-message.groups` | 按顺序匹配的权限组登录信息列表 |
+| `login-effect.smoke.enabled` | 是否启用进入大厅的无伤害烟雾效果 |
+| `login-effect.smoke.radius` | 烟雾粒子散布半径，默认 `1.5` |
+| `login-effect.smoke.count` | 每次脉冲的粒子数量，默认 `12` |
+| `login-effect.smoke.duration-ticks` | 烟雾持续时间，默认 `40` tick |
+| `login-effect.smoke.interval-ticks` | 粒子脉冲间隔，默认 `10` tick |
+| `login-effect.smoke.sound` | 可选的 Bukkit Sound 枚举名，留空不播放 |
 | `spawn` | 大厅出生点世界、坐标和朝向 |
 | `spawn.safe-zone.enabled` | 是否启用出生点安全区，默认开启 |
 | `spawn.safe-zone.radius` | 安全区水平半径，默认 `100` 格 |
@@ -126,6 +133,20 @@ plugins/
 支持 `&颜色代码`。每个玩家只显示一条登录信息，不支持额外的多行延迟提示。
 
 从旧版升级时，需要把默认模板中的 `join-message` 段合并到现有 `config.yml`；插件不会覆盖已经存在的用户配置文件。
+
+## 登录烟效
+
+`login-effect.smoke` 默认开启，在玩家加入大厅或重生后延迟约 1 秒开始，避免传送后区块尚未加载。
+
+- 使用 Spigot 1.8.8 的 `Effect.SMOKE`，只在玩家当前大厅世界附近生成粒子。
+- 不会造成伤害、不会生成药水效果或实体，也不会向聊天栏发送提示。
+- `radius` 控制散布半径，`count` 控制每次脉冲粒子数。
+- `duration-ticks` 控制总持续时间，`interval-ticks` 控制脉冲间隔；设置为 `0` 时只生成一次脉冲。
+- `sound` 填写 Java Bukkit `Sound` 枚举名，例如 `FIZZ`；留空表示不播放。音效只在烟雾开始时播放一次。
+- 玩家离开大厅世界或退出服务器后，未完成的烟效任务会自动停止。
+- 该功能不会修改 NPC、登录信息、Tab/Sidebar、队列或游戏模式。
+
+从旧版升级时，需要把默认模板中的 `login-effect` 段合并到现有 `config.yml`。
 
 ## 大厅时间与天气
 

@@ -69,6 +69,30 @@ join-message:
       permission: "group.default"
       message: "&8[&7玩家&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
 
+#玩家进入大厅时的登录烟效
+#只在大厅世界、玩家附近发送无伤害的 SMOKE 粒子，不会生成药水效果或实体
+login-effect:
+  smoke:
+    #是否启用登录烟效
+    enabled: true
+
+    #粒子散布半径，单位为方块；限制在 0-8
+    radius: 1.5
+
+    #每次脉冲生成的粒子数量；限制在 0-100
+    count: 12
+
+    #总持续时间，单位为 tick；0 表示只生成一次
+    #默认 40 tick，即 2 秒
+    duration-ticks: 40
+
+    #脉冲间隔，单位为 tick；默认 10 tick，即 0.5 秒
+    interval-ticks: 10
+
+    #可选音效，填写 Bukkit Sound 枚举名，例如 FIZZ
+    #留空表示不播放音效；音效只在烟雾开始时播放一次
+    sound: ""
+
 #大厅出生点
 spawn:
   #世界名；留空表示不自动传送

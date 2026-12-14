@@ -68,6 +68,12 @@ public class LobbyConfigTest {
         assertEquals("admin",config.getJoinMessageGroups().get(0).getId());
         assertEquals("default",config.getJoinMessageGroups().get(7).getId());
         assertEquals("group.vip",findJoinGroup(config,"vip").getPermission());
+        assertTrue(config.isLoginSmokeEnabled());
+        assertEquals(1.5D,config.getLoginSmokeRadius(),0.0001D);
+        assertEquals(12,config.getLoginSmokeCount());
+        assertEquals(40,config.getLoginSmokeDurationTicks());
+        assertEquals(10,config.getLoginSmokeIntervalTicks());
+        assertEquals("",config.getLoginSmokeSound());
         assertNotNull(service.getMessages().getString("queue.pending",""));
     }
 
@@ -202,6 +208,31 @@ public class LobbyConfigTest {
         assertFalse(config.isSafeZoneEnabled());
         assertEquals(50.0D,config.getSafeZoneRadius(),0.0001D);
         assertEquals(-10.0D,config.getSafeZoneMinY(),0.0001D);
+    }
+
+    @Test
+    public void supportsCustomLoginSmokeSettings() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        Map<String,Object> loginEffect = new LinkedHashMap<String,Object>();
+        Map<String,Object> smoke = new LinkedHashMap<String,Object>();
+        smoke.put("enabled",Boolean.FALSE);
+        smoke.put("radius",Double.valueOf(2.5D));
+        smoke.put("count",Integer.valueOf(20));
+        smoke.put("duration-ticks",Integer.valueOf(60));
+        smoke.put("interval-ticks",Integer.valueOf(5));
+        smoke.put("sound","FIZZ");
+        loginEffect.put("smoke",smoke);
+        root.put("login-effect",loginEffect);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertFalse(config.isLoginSmokeEnabled());
+        assertEquals(2.5D,config.getLoginSmokeRadius(),0.0001D);
+        assertEquals(20,config.getLoginSmokeCount());
+        assertEquals(60,config.getLoginSmokeDurationTicks());
+        assertEquals(5,config.getLoginSmokeIntervalTicks());
+        assertEquals("FIZZ",config.getLoginSmokeSound());
     }
 
     @Test

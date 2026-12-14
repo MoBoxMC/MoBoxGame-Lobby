@@ -24,6 +24,12 @@ public final class LobbyConfig {
     private boolean joinMessageEnabled;
     private String joinMessageDefault;
     private final List<JoinMessageDefinition> joinMessageGroups;
+    private boolean loginSmokeEnabled;
+    private double loginSmokeRadius;
+    private int loginSmokeCount;
+    private int loginSmokeDurationTicks;
+    private int loginSmokeIntervalTicks;
+    private String loginSmokeSound;
 
     private SpawnPoint spawn;
     private boolean safeZoneEnabled;
@@ -119,6 +125,16 @@ public final class LobbyConfig {
         this.joinMessageDefault = config.getString("join-message.default",
                 "&8[&b大厅&8] &f{player} &7加入了 &f{server}&7，当前在线 &a{online}");
         loadJoinMessageGroups(config);
+        this.loginSmokeEnabled = config.getBoolean("login-effect.smoke.enabled",true);
+        this.loginSmokeRadius = Math.max(0.0D,Math.min(8.0D,
+                getDouble(config,"login-effect.smoke.radius",1.5D)));
+        this.loginSmokeCount = Math.max(0,Math.min(100,
+                config.getInt("login-effect.smoke.count",12)));
+        this.loginSmokeDurationTicks = Math.max(0,Math.min(200,
+                config.getInt("login-effect.smoke.duration-ticks",40)));
+        this.loginSmokeIntervalTicks = Math.max(1,Math.min(200,
+                config.getInt("login-effect.smoke.interval-ticks",10)));
+        this.loginSmokeSound = trim(config.getString("login-effect.smoke.sound",""));
 
         this.spawn = new SpawnPoint(
                 trim(config.getString("spawn.world","world")),
@@ -421,6 +437,30 @@ public final class LobbyConfig {
 
     public List<JoinMessageDefinition> getJoinMessageGroups() {
         return Collections.unmodifiableList(joinMessageGroups);
+    }
+
+    public boolean isLoginSmokeEnabled() {
+        return loginSmokeEnabled;
+    }
+
+    public double getLoginSmokeRadius() {
+        return loginSmokeRadius;
+    }
+
+    public int getLoginSmokeCount() {
+        return loginSmokeCount;
+    }
+
+    public int getLoginSmokeDurationTicks() {
+        return loginSmokeDurationTicks;
+    }
+
+    public int getLoginSmokeIntervalTicks() {
+        return loginSmokeIntervalTicks;
+    }
+
+    public String getLoginSmokeSound() {
+        return loginSmokeSound;
     }
 
     public SpawnPoint getSpawn() {

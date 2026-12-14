@@ -29,6 +29,7 @@ import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+import org.moboxmc.MoBoxGame.Lobby.Session.LoginSmokeEffectService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbyModeService;
 import org.moboxmc.MoBoxGame.Lobby.Session.PlayerVisibilityService;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
@@ -51,6 +52,7 @@ public final class LobbyPlayerListener implements Listener {
     private final LobbyWorldService worldService;
     private final PlayerVisibilityService visibilityService;
     private final LobbyModeService modeService;
+    private final LoginSmokeEffectService loginSmokeEffectService;
     private final List<LibTask> pendingTasks;
     private volatile LobbyConfig config;
 
@@ -74,11 +76,13 @@ public final class LobbyPlayerListener implements Listener {
         this.visibilityService = visibilityService;
         this.modeService = modeService;
         this.pendingTasks = new ArrayList<LibTask>();
+        this.loginSmokeEffectService = new LoginSmokeEffectService(lib,worldService,config);
         this.config = config;
     }
 
     public void reload(LobbyConfig newConfig) {
         this.config = newConfig;
+        loginSmokeEffectService.reload(newConfig);
     }
 
     public void cancelTasks() {
@@ -88,6 +92,7 @@ public final class LobbyPlayerListener implements Listener {
             }
         }
         pendingTasks.clear();
+        loginSmokeEffectService.cancelAll();
     }
 
     private void schedule(final Runnable runnable, long delayMillis) {
@@ -144,6 +149,7 @@ public final class LobbyPlayerListener implements Listener {
                     return;
                 }
                 sessionService.applyJoinState(player);
+                loginSmokeEffectService.start(player);
                 if (config.isRoomRequestOnJoin()) {
                     roomService.requestAll(player);
                 }
@@ -165,6 +171,7 @@ public final class LobbyPlayerListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         queueService.onQuit(player.getUniqueId());
+        loginSmokeEffectService.cancel(player.getUniqueId());
         visibilityService.onQuit(player.getUniqueId());
         modeService.onQuit(player.getUniqueId());
         profileService.remove(player.getUniqueId());
@@ -182,6 +189,7 @@ public final class LobbyPlayerListener implements Listener {
                         sessionService.giveLobbyItems(player);
                     }
                     modeService.applyOnRespawn(player);
+                    loginSmokeEffectService.start(player);
                 }
             }
         },1L);
