@@ -39,6 +39,7 @@ import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbyModeService;
 import org.moboxmc.MoBoxGame.Lobby.Session.PlayerVisibilityService;
+import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopService;
 import org.moboxmc.MoBoxGame.Lobby.World.LobbyWorldService;
 
 import java.io.IOException;
@@ -59,6 +60,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
 
     private RoomCache roomCache;
     private PlayerProfileService profileService;
+    private VipShopService vipShopService;
     private NetworkService networkService;
     private QueueService queueService;
     private RoomService roomService;
@@ -103,6 +105,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
 
             roomCache = new RoomCache();
             profileService = new PlayerProfileService(this,lib,loadedConfig);
+            vipShopService = new VipShopService(lib,messages,profileService,loadedConfig);
             networkService = new NetworkService(lib,loadedConfig.getServerId());
             queueService = new QueueService(lib,messages,networkService,profileService,loadedConfig);
             queueService.start();
@@ -114,7 +117,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             sessionService = new LobbySessionService(lib,messages,networkService,profileService,queueService,
                     visibilityService,loadedConfig);
             menuService = new MenuService(lib,messages,networkService,roomCache,roomService,queueService,
-                    sessionService,this,loadedConfig);
+                    sessionService,vipShopService,this,loadedConfig);
             messageHandler = new LobbyMessageHandler(this,lib,queueService,roomCache,menuService,sessionService);
 
             registerProtocol();
@@ -158,6 +161,9 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         }
         if (queueService != null) {
             queueService.shutdown();
+        }
+        if (vipShopService != null) {
+            vipShopService.shutdown();
         }
         if (lib != null && messageHandler != null) {
             lib.getMessageBus().unregister(messageHandler);
@@ -251,6 +257,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             logConfigWarnings(newConfig);
             this.lobbyConfig = newConfig;
             profileService.reload(newConfig);
+            vipShopService.reload(newConfig);
             queueService.reload(newConfig);
             roomService.reload(newConfig);
             worldService.reload(newConfig);

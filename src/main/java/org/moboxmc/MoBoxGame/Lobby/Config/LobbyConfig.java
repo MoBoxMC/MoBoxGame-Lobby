@@ -89,6 +89,15 @@ public final class LobbyConfig {
     private LobbyMenuItem mainSpectatorItem;
     private LobbyMenuItem mainLobbySelectorItem;
     private LobbyMenuItem mainReturnLobbyItem;
+    private LobbyMenuItem vipEntryItem;
+    private boolean vipShopEnabled;
+    private int vipShopSize;
+    private int vipShopBackSlot;
+    private int vipShopInfoSlot;
+    private int vipShopDurationDays;
+    private LobbyMenuItem vipShopInfoItem;
+    private final List<VipTierDefinition> vipTiers;
+    private final Map<Integer,VipTierDefinition> vipTiersBySlot;
     private boolean lobbySelectorEnabled;
     private String lobbySelectorPermission;
     private long lobbySelectorCooldownMillis;
@@ -121,6 +130,8 @@ public final class LobbyConfig {
         this.joinMessageGroups = new ArrayList<JoinMessageDefinition>();
         this.lobbySelectorServers = new ArrayList<String>();
         this.hotbarWarnings = new ArrayList<String>();
+        this.vipTiers = new ArrayList<VipTierDefinition>();
+        this.vipTiersBySlot = new LinkedHashMap<Integer,VipTierDefinition>();
     }
 
     /**
@@ -267,6 +278,22 @@ public final class LobbyConfig {
         validateHotbarSlots();
 
         loadGames(config);
+        this.vipEntryItem = readItem(config,"menu.vip-entry","vip-entry",true,31,
+                "DIAMOND",0,"&bVIP 会员",
+                defaultLore("&7查看 VIP 等级、点券价格与到期时间","&8点击打开 VIP 页面"));
+        this.vipShopEnabled = config.getBoolean("vip.shop.enabled",true);
+        this.vipShopSize = normalizeMenuSize(config.getInt("vip.shop.size",54),54);
+        this.vipShopBackSlot = Math.max(0,Math.min(this.vipShopSize - 1,
+                config.getInt("vip.shop.back-slot",49)));
+        this.vipShopInfoSlot = Math.max(0,Math.min(this.vipShopSize - 1,
+                config.getInt("vip.shop.info-slot",4)));
+        this.vipShopDurationDays = Math.max(1,Math.min(3650,
+                config.getInt("vip.shop.duration-days",30)));
+        this.vipShopInfoItem = readItem(config,"vip.shop.info-item","vip-info",true,4,
+                "BOOK",0,"&eVIP 账户",
+                defaultLore("&7点券余额：&f{balance}","&7当前生效：&f{current}","&7到期时间：&f{expires}",
+                        "&7全部授予：&f{grants}"));
+        loadVipTiers(config);
 
         this.vipEnabled = config.getBoolean("vip.enabled",true);
         this.vipUseApi = config.getBoolean("vip.use-api",true);
@@ -288,6 +315,51 @@ public final class LobbyConfig {
         this.levelUnavailableLabel = trim(config.getString("level.unavailable-label","未接入"));
         if (this.levelUnavailableLabel.isEmpty()) {
             this.levelUnavailableLabel = "未接入";
+        }
+    }
+
+    private void loadVipTiers(Config config) {
+        this.vipTiers.clear();
+        this.vipTiersBySlot.clear();
+        Map<String,Object> rawTiers = config.getSection("vip.shop.tiers").asMap();
+        for (Map.Entry<String,Object> entry : rawTiers.entrySet()) {
+            if (entry.getKey() == null || !(entry.getValue() instanceof Map)) {
+                continue;
+            }
+            int level;
+            try {
+                level = Integer.parseInt(entry.getKey());
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (level <= 0) {
+                continue;
+            }
+            String basePath = "vip.shop.tiers." + entry.getKey();
+            String id = trim(config.getString(basePath + ".id","vip_" + level));
+            long price = Math.max(1L,config.getLong(basePath + ".price-points",defaultVipPrice(level)));
+            LobbyMenuItem item = readItem(config,basePath,"vip-" + level,true,19 + level,
+                    "DIAMOND",0,"&bVIP " + level,new ArrayList<String>());
+            this.vipTiers.add(new VipTierDefinition(level,id,price,item));
+            this.vipTiersBySlot.put(Integer.valueOf(item.getSlot()),new VipTierDefinition(level,id,price,item));
+        }
+        Collections.sort(this.vipTiers,new Comparator<VipTierDefinition>() {
+            @Override
+            public int compare(VipTierDefinition left, VipTierDefinition right) {
+                return Integer.compare(left.getLevel(),right.getLevel());
+            }
+        });
+    }
+
+    private long defaultVipPrice(int level) {
+        switch (level) {
+            case 1: return 38L;
+            case 2: return 68L;
+            case 3: return 138L;
+            case 4: return 168L;
+            case 5: return 238L;
+            case 6: return 268L;
+            default: return 0L;
         }
     }
 
@@ -771,6 +843,42 @@ public final class LobbyConfig {
 
     public LobbyMenuItem getMainReturnLobbyItem() {
         return mainReturnLobbyItem;
+    }
+
+    public LobbyMenuItem getVipEntryItem() {
+        return vipEntryItem;
+    }
+
+    public boolean isVipShopEnabled() {
+        return vipShopEnabled;
+    }
+
+    public int getVipShopSize() {
+        return vipShopSize;
+    }
+
+    public int getVipShopBackSlot() {
+        return vipShopBackSlot;
+    }
+
+    public int getVipShopInfoSlot() {
+        return vipShopInfoItem == null ? vipShopInfoSlot : vipShopInfoItem.getSlot();
+    }
+
+    public int getVipShopDurationDays() {
+        return vipShopDurationDays;
+    }
+
+    public LobbyMenuItem getVipShopInfoItem() {
+        return vipShopInfoItem;
+    }
+
+    public List<VipTierDefinition> getVipTiers() {
+        return Collections.unmodifiableList(vipTiers);
+    }
+
+    public VipTierDefinition getVipTierBySlot(int slot) {
+        return vipTiersBySlot.get(Integer.valueOf(slot));
     }
 
     public boolean isLobbySelectorEnabled() {

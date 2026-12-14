@@ -160,6 +160,45 @@ profile:
   queue-none: "未排队"
   queue-value: "{game} ({position})"
 
+#VIP 页面与点券购买
+vip:
+  shop:
+    title: "&8VIP 会员"
+    disabled: "&cVIP 页面未启用"
+    unavailable: "&7未接入"
+    no-active: "&7未生效"
+    no-grants: "&7暂无有效授予"
+    tier-available: "&7未持有，点击购买"
+    tier-active: "&a已生效至 &f{expires}&a，点击续期"
+    tier-lore:
+      - "&7价格：&e{price} &7点券 / &f{days} &7天"
+      - "&7状态：{status}"
+      - "&7账户余额：&f{balance}"
+      - "&7当前最高：&f{current} &8(到期 {expires})"
+      - "&7全部授予：&f{grants}"
+      - ""
+      - "&a左键购买或续期"
+      - "&8保留已有低级 VIP 权益，不撤销任何授予"
+    info-lore:
+      - "&7玩家：&f{player}"
+      - "&7点券余额：&e{balance}"
+      - "&7当前生效：&f{current}"
+      - "&7到期时间：&f{expires}"
+      - "&7全部授予：&f{grants}"
+      - "&7购买状态：&f{purchasing}"
+      - ""
+      - "&8点击刷新"
+    processing: "&e正在处理购买..."
+    purchase-processing: "&7正在处理 &f{tier}&7 的购买请求，请稍候..."
+    purchase-busy: "&e你已有购买请求正在处理，请稍候"
+    purchase-success: "&a已购买或续期 &f{tier}&a，授予 &f{days} &a天，扣除 &f{price} &a点券。已保留原有低级 VIP 权益。"
+    insufficient-balance: "&c点券余额不足，购买 &f{tier}&c 需要 &f{price}&c 点券。"
+    points-unavailable: "&c点券插件未就绪，暂时无法查询余额或购买 VIP。"
+    vip-unavailable: "&cVIP 插件未就绪，暂时无法购买或读取 VIP 授予。"
+    purchase-failed: "&c点券扣除失败，本次未授予 VIP，请稍后重试。"
+    grant-failed-refunded: "&cVIP 授予失败，已使用独立幂等键退回 &f{price}&c 点券。"
+    grant-failed-refund-failed: "&cVIP 授予和退款均失败，请联系管理员。扣款键：&f{deduct_key}&c，退款键：&f{refund_key}"
+
 #房间状态显示
 room-state:
   BOOTING: "启动中"

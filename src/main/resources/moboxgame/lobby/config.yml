@@ -464,6 +464,17 @@ menu:
   #观战菜单大小，必须是 9 的倍数
   spectator-size: 54
 
+  #主菜单 VIP 入口，默认 31 格，避开游戏和第六行动作入口
+  vip-entry:
+    enabled: true
+    slot: 31
+    material: "DIAMOND"
+    data: 0
+    display-name: "&bVIP 会员"
+    lore:
+      - "&7查看 VIP 等级、点券价格与到期时间"
+      - "&8点击打开 VIP 页面"
+
   #我的大厅资料菜单
   profile:
     #菜单大小，必须是 9 的倍数
@@ -630,7 +641,8 @@ menu:
         - "&8后续开放后可从本入口接入"
 
 #VIP 可选接入
-#Lobby 只读取 VIP 状态并写入排队请求，不直接修改权限数据
+#Lobby 通过 ServicesManager 反射调用 VIP 与 Points API
+#购买只授予目标档位，不撤销任何已有低级 VIP 授予
 vip:
   #是否启用 VIP 判定
   enabled: true
@@ -650,6 +662,92 @@ vip:
 
   #权限回退命中时在玩家资料中显示的文本
   fallback-label: "VIP"
+
+  #VIP 页面与点券购买
+  #价格单位为点券；每个档位按 duration-days 授予时长
+  shop:
+    #是否启用 VIP 页面和购买
+    enabled: true
+
+    #页面大小，必须是 9 的倍数
+    size: 54
+
+    #返回主菜单按钮槽位
+    back-slot: 49
+
+    #每次购买授予的天数，默认每月 30 天
+    duration-days: 30
+
+    #账户信息物品
+    info-item:
+      enabled: true
+      slot: 4
+      material: "BOOK"
+      data: 0
+      display-name: "&eVIP 账户"
+      lore:
+        - "&7点券余额：&f{balance}"
+        - "&7当前生效：&f{current}"
+        - "&7到期时间：&f{expires}"
+        - "&7全部授予：&f{grants}"
+        - "&7购买状态：&f{purchasing}"
+
+    #六档 VIP。等级编号与 MoBoxGame-VIP 的 1-6 档对应
+    #同一等级再次购买会续期；购买高级档不会撤销低级已付授予
+    tiers:
+      1:
+        id: "vip"
+        enabled: true
+        slot: 20
+        material: "IRON_INGOT"
+        data: 0
+        display-name: "&9VIP"
+        price-points: 38
+
+      2:
+        id: "vip_plus"
+        enabled: true
+        slot: 21
+        material: "GOLD_INGOT"
+        data: 0
+        display-name: "&eVIP+"
+        price-points: 68
+
+      3:
+        id: "svip"
+        enabled: true
+        slot: 22
+        material: "DIAMOND"
+        data: 0
+        display-name: "&6SVIP"
+        price-points: 138
+
+      4:
+        id: "svip_plus"
+        enabled: true
+        slot: 23
+        material: "EMERALD"
+        data: 0
+        display-name: "&bSVIP+"
+        price-points: 168
+
+      5:
+        id: "mvp"
+        enabled: true
+        slot: 24
+        material: "NETHER_STAR"
+        data: 0
+        display-name: "&eMVP"
+        price-points: 238
+
+      6:
+        id: "mvp_plus"
+        enabled: true
+        slot: 25
+        material: "BEACON"
+        data: 0
+        display-name: "&6MVP+"
+        price-points: 268
 
 #Level 可选接入
 #后续 MoBoxGame-Level 可通过 Bukkit ServicesManager 注册 LobbyLevelProvider

@@ -18,6 +18,8 @@ public class LobbyMessageServiceTest {
 
         assertTrue(messages.contains("queue.pending"));
         assertTrue(messages.contains("queue.already-other"));
+        assertTrue(messages.contains("vip.shop.points-unavailable"));
+        assertTrue(messages.contains("vip.shop.vip-unavailable"));
         assertTrue(messages.prefix().contains("MoBoxGame"));
         messages.refresh();
         assertTrue(messages.contains("admin.status"));

@@ -39,6 +39,21 @@ public class LobbyConfigTest {
         assertEquals(53,config.getMainReturnLobbyItem().getSlot());
         assertEquals(2,config.getInventoryItem("spectator").getSlot());
         assertEquals(6,config.getInventoryItem("return-lobby").getSlot());
+        assertEquals(31,config.getVipEntryItem().getSlot());
+        assertTrue(config.isVipShopEnabled());
+        assertEquals(54,config.getVipShopSize());
+        assertEquals(49,config.getVipShopBackSlot());
+        assertEquals(4,config.getVipShopInfoSlot());
+        assertEquals(30,config.getVipShopDurationDays());
+        assertEquals(6,config.getVipTiers().size());
+        assertEquals(38L,findVipTier(config,1).getPricePoints());
+        assertEquals(68L,findVipTier(config,2).getPricePoints());
+        assertEquals(138L,findVipTier(config,3).getPricePoints());
+        assertEquals(168L,findVipTier(config,4).getPricePoints());
+        assertEquals(238L,findVipTier(config,5).getPricePoints());
+        assertEquals(268L,findVipTier(config,6).getPricePoints());
+        assertEquals(20,findVipTier(config,1).getItem().getSlot());
+        assertEquals(25,findVipTier(config,6).getItem().getSlot());
         assertEquals(7,config.getHideItem().getSlot());
         assertEquals(27,config.getProfileMenuSize());
         assertEquals(13,config.getProfileCenterSlot());
@@ -157,6 +172,15 @@ public class LobbyConfigTest {
         return null;
     }
 
+    private VipTierDefinition findVipTier(LobbyConfig config, int level) {
+        for (VipTierDefinition tier : config.getVipTiers()) {
+            if (tier.getLevel() == level) {
+                return tier;
+            }
+        }
+        return null;
+    }
+
     private JoinMessageDefinition findJoinGroup(LobbyConfig config, String id) {
         for (JoinMessageDefinition definition : config.getJoinMessageGroups()) {
             if (id.equals(definition.getId())) {
@@ -257,6 +281,33 @@ public class LobbyConfigTest {
     }
 
     @Test
+    public void supportsCustomVipShopDurationAndPrice() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        Map<String,Object> vip = new LinkedHashMap<String,Object>();
+        Map<String,Object> shop = new LinkedHashMap<String,Object>();
+        shop.put("enabled",Boolean.FALSE);
+        shop.put("duration-days",Integer.valueOf(7));
+        Map<String,Object> tiers = new LinkedHashMap<String,Object>();
+        Map<String,Object> tier = new LinkedHashMap<String,Object>();
+        tier.put("id","vip_test");
+        tier.put("slot",Integer.valueOf(30));
+        tier.put("price-points",Long.valueOf(99L));
+        tiers.put("1",tier);
+        shop.put("tiers",tiers);
+        vip.put("shop",shop);
+        root.put("vip",vip);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertFalse(config.isVipShopEnabled());
+        assertEquals(7,config.getVipShopDurationDays());
+        assertEquals(1,config.getVipTiers().size());
+        assertEquals(99L,findVipTier(config,1).getPricePoints());
+        assertEquals(30,findVipTier(config,1).getItem().getSlot());
+    }
+
+    @Test
     public void supportsCustomLobbySelectorAndQueueReminderSettings() {
         Map<String,Object> root = new LinkedHashMap<String,Object>();
         Map<String,Object> queue = new LinkedHashMap<String,Object>();
@@ -335,6 +386,7 @@ public class LobbyConfigTest {
         assertEquals("org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby",
                 descriptor.getString("main",""));
         assertTrue(descriptor.getStringList("depend").contains("MoBoxGame-Lib"));
+        assertTrue(descriptor.getStringList("softdepend").contains("MoBoxGame-Points"));
         assertTrue(descriptor.contains("commands.lobby"));
         assertTrue(descriptor.contains("commands.queue"));
         assertTrue(descriptor.contains("commands.rooms"));

@@ -12,9 +12,11 @@ import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipGrant;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
+import org.moboxmc.MoBoxGame.Lobby.Config.VipTierDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Network.NetworkService;
 import org.moboxmc.MoBoxGame.Lobby.Network.ProxyServerSwitchService;
 import org.moboxmc.MoBoxGame.Lobby.Queue.PendingQueueRequest;
@@ -23,6 +25,8 @@ import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomCache;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
+import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopService;
+import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopSnapshot;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
 import org.moboxmc.MoBoxGame.Lobby.Util.MaterialUtil;
 
@@ -42,13 +46,15 @@ public final class MenuService {
     private final RoomService roomService;
     private final QueueService queueService;
     private final LobbySessionService sessionService;
+    private final VipShopService vipShopService;
     private final ProxyServerSwitchService serverSwitchService;
     private volatile LobbyConfig config;
     private volatile long lastOpenMenuRefreshAt;
 
     public MenuService(LibApi lib, MessageService messages, NetworkService network, RoomCache roomCache,
                        RoomService roomService, QueueService queueService,
-                       LobbySessionService sessionService, Plugin plugin, LobbyConfig config) {
+                       LobbySessionService sessionService, VipShopService vipShopService,
+                       Plugin plugin, LobbyConfig config) {
         this.lib = lib;
         this.messages = messages;
         this.network = network;
@@ -56,6 +62,7 @@ public final class MenuService {
         this.roomService = roomService;
         this.queueService = queueService;
         this.sessionService = sessionService;
+        this.vipShopService = vipShopService;
         this.serverSwitchService = new ProxyServerSwitchService(plugin,config);
         this.config = config;
         this.lastOpenMenuRefreshAt = 0L;
@@ -92,6 +99,7 @@ public final class MenuService {
             Map<String,Object> placeholders = gamePlaceholders(game,player);
             inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders));
         }
+        putMainItem(inventory,snapshot.getVipEntryItem(),itemPlaceholders);
         //第六行动作入口最后绘制，保证固定布局不会被游戏入口配置意外覆盖
         putMainItem(inventory,snapshot.getMainSpectatorItem(),itemPlaceholders);
         putMainItem(inventory,snapshot.getMainLobbySelectorItem(),itemPlaceholders);
@@ -120,6 +128,94 @@ public final class MenuService {
                 centered.getLore(),placeholders));
         putBackItem(inventory,snapshot.getProfileBackSlot());
         player.openInventory(inventory);
+    }
+
+    public void openVipShop(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        LobbyConfig snapshot = this.config;
+        if (!snapshot.isVipShopEnabled()) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.disabled"));
+            return;
+        }
+        if (!player.hasPermission(LobbyPermissions.USE)) {
+            player.sendMessage(LobbyText.prefixed(messages,"general.no-permission"));
+            return;
+        }
+        VipShopSnapshot shop = vipShopService.buildSnapshot(player);
+        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.VIP,null);
+        Inventory inventory = Bukkit.createInventory(holder,snapshot.getVipShopSize(),
+                ColorCode.translate(LobbyText.plain(messages,"vip.shop.title")));
+        holder.setInventory(inventory);
+        fill(inventory,snapshot);
+
+        Map<String,Object> base = vipPlaceholders(player,shop,snapshot);
+        LobbyMenuItem infoItem = snapshot.getVipShopInfoItem();
+        if (infoItem != null && infoItem.isEnabled() && snapshot.getVipShopInfoSlot() >= 0
+                && snapshot.getVipShopInfoSlot() < inventory.getSize()) {
+            List<String> infoLore = infoItem.getLore();
+            if (infoLore.isEmpty()) {
+                infoLore = messages.getList("vip.shop.info-lore");
+            }
+            LobbyMenuItem rendered = new LobbyMenuItem(infoItem.getId(),true,snapshot.getVipShopInfoSlot(),
+                    infoItem.getMaterial(),infoItem.getData(),infoItem.getDisplayName(),infoLore);
+            inventory.setItem(rendered.getSlot(),MaterialUtil.createItem(rendered,rendered.getDisplayName(),
+                    rendered.getLore(),base));
+        }
+
+        long now = System.currentTimeMillis();
+        List<VipTierDefinition> tiers = snapshot.getVipTiers();
+        for (int i = 0; i < tiers.size(); i++) {
+            VipTierDefinition tier = tiers.get(i);
+            LobbyMenuItem item = tier.getItem();
+            if (item == null || !item.isEnabled() || item.getSlot() < 0
+                    || item.getSlot() >= inventory.getSize()) {
+                continue;
+            }
+            Map<String,Object> placeholders = new LinkedHashMap<String,Object>(base);
+            placeholders.put("tier",item.getDisplayName());
+            placeholders.put("level",String.valueOf(tier.getLevel()));
+            placeholders.put("price",vipShopService.formatPrice(tier.getPricePoints()));
+            placeholders.put("days",String.valueOf(snapshot.getVipShopDurationDays()));
+            LobbyVipGrant activeGrant = shop.findActiveGrant(tier.getLevel(),now);
+            placeholders.put("status",activeGrant == null
+                    ? LobbyText.plain(messages,"vip.shop.tier-available")
+                    : LobbyText.plain(messages,"vip.shop.tier-active",
+                    singlePlaceholder("expires",vipShopService.formatExpiry(activeGrant.getExpiresAt()))));
+            placeholders.put("tier_expires",activeGrant == null
+                    ? "-" : vipShopService.formatExpiry(activeGrant.getExpiresAt()));
+            List<String> lore = item.getLore();
+            if (lore.isEmpty()) {
+                lore = messages.getList("vip.shop.tier-lore");
+            }
+            LobbyMenuItem rendered = new LobbyMenuItem(item.getId(),true,item.getSlot(),item.getMaterial(),
+                    item.getData(),item.getDisplayName(),lore);
+            inventory.setItem(rendered.getSlot(),MaterialUtil.createItem(rendered,rendered.getDisplayName(),
+                    rendered.getLore(),placeholders));
+        }
+        putBackItem(inventory,snapshot.getVipShopBackSlot());
+        player.openInventory(inventory);
+    }
+
+    private Map<String,Object> vipPlaceholders(Player player, VipShopSnapshot shop, LobbyConfig snapshot) {
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        placeholders.put("player",player.getName());
+        placeholders.put("balance",shop.getBalanceText());
+        placeholders.put("current",shop.getCurrentLabel());
+        placeholders.put("current_level",String.valueOf(shop.getCurrent().getVipLevel()));
+        placeholders.put("expires",shop.getExpiresText());
+        placeholders.put("grants",shop.getGrantsText());
+        placeholders.put("purchasing",shop.isPurchasing()
+                ? LobbyText.plain(messages,"vip.shop.processing") : "-");
+        placeholders.put("days",String.valueOf(snapshot.getVipShopDurationDays()));
+        return placeholders;
+    }
+
+    private Map<String,Object> singlePlaceholder(String key, Object value) {
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        placeholders.put(key,value);
+        return placeholders;
     }
 
     public void openLobbySelector(Player player) {
@@ -291,6 +387,10 @@ public final class MenuService {
             }
             return;
         }
+        if (holder.getType() == LobbyMenuHolder.MenuType.VIP) {
+            handleVipClick(player,slot,snapshot);
+            return;
+        }
         if (holder.getType() == LobbyMenuHolder.MenuType.ROOMS
                 || holder.getType() == LobbyMenuHolder.MenuType.SPECTATE) {
             if (slot == snapshot.getBackSlot()) {
@@ -317,6 +417,10 @@ public final class MenuService {
         if (matchesMain(snapshot.getMainReturnLobbyItem(),slot)) {
             player.closeInventory();
             sessionService.returnToSpawn(player,true);
+            return;
+        }
+        if (matchesMain(snapshot.getVipEntryItem(),slot)) {
+            openVipShop(player);
             return;
         }
         GameDefinition game = snapshot.getGameBySlot(slot);
@@ -352,6 +456,29 @@ public final class MenuService {
             }
             return;
         }
+    }
+
+    private void handleVipClick(final Player player, int slot, LobbyConfig snapshot) {
+        if (slot == snapshot.getVipShopBackSlot()) {
+            openMain(player);
+            return;
+        }
+        if (slot == snapshot.getVipShopInfoSlot()) {
+            openVipShop(player);
+            return;
+        }
+        final VipTierDefinition tier = snapshot.getVipTierBySlot(slot);
+        if (tier == null) {
+            return;
+        }
+        vipShopService.startPurchase(player,tier,new Runnable() {
+            @Override
+            public void run() {
+                if (player.isOnline()) {
+                    openVipShop(player);
+                }
+            }
+        });
     }
 
     private void handleLobbySelectorClick(Player player, LobbyMenuHolder holder, int slot,

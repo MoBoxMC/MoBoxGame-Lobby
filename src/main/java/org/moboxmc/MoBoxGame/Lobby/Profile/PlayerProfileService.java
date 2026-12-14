@@ -216,6 +216,13 @@ public final class PlayerProfileService {
         return vipProvider;
     }
 
+    /**
+     * 返回当前自动接入的 VipApiHook；自定义 LobbyVipProvider 不提供写入能力。
+     */
+    public VipApiHook getVipApiHook() {
+        return vipProvider instanceof VipApiHook ? (VipApiHook) vipProvider : null;
+    }
+
     public void setLevelProvider(LobbyLevelProvider provider) {
         this.levelProvider = provider;
         this.profiles.clear();
