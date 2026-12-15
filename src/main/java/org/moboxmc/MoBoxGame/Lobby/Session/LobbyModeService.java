@@ -5,6 +5,7 @@ import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibTask;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.World.LobbyWorldService;
 
@@ -17,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 大厅游戏模式与飞行策略。
  *
  * 只处理当前大厅世界；游戏服和其他世界不会被修改。
+ * 公共飞行权限 moboxgame.fly 由大厅和未来生存大服共用，当前类只负责大厅世界。
  */
 public final class LobbyModeService {
     private final LibApi lib;
@@ -79,7 +81,16 @@ public final class LobbyModeService {
     }
 
     public boolean hasPermission(Player player) {
-        return player != null && player.hasPermission(config.getFlyPermission());
+        if (player == null) {
+            return false;
+        }
+        return LobbyPermissions.hasFlyPermission(config.getFlyPermission(),
+                new LobbyPermissions.PermissionChecker() {
+                    @Override
+                    public boolean has(String permission) {
+                        return player.hasPermission(permission);
+                    }
+                });
     }
 
     public boolean isFlyEnabled(Player player) {
@@ -131,7 +142,7 @@ public final class LobbyModeService {
     }
 
     private void applyFlight(Player player, Boolean requestedState) {
-        if (!config.isFlyEnabled() || !player.hasPermission(config.getFlyPermission())) {
+        if (!config.isFlyEnabled() || !hasPermission(player)) {
             Boolean previous = flyStates.remove(player.getUniqueId());
             if (Boolean.TRUE.equals(previous)) {
                 disableFlight(player);

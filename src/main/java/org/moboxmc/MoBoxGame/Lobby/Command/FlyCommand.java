@@ -9,7 +9,9 @@ import org.moboxmc.MoBoxGame.Lobby.Session.LobbyModeService;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
 
 /**
- * /fly 大厅飞行切换命令。
+ * /fly 公共飞行切换命令。
+ *
+ * 公共权限节点由大厅和未来生存大服共用；本命令当前只处理大厅世界。
  */
 public final class FlyCommand implements CommandExecutor {
     private final MessageService messages;

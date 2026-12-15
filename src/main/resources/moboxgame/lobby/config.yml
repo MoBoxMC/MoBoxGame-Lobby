@@ -316,13 +316,15 @@ gamemode:
   #周期检查游戏模式的间隔，单位秒
   check-interval-seconds: 5
 
-#大厅飞行
+#公共飞行
+#权限节点 moboxgame.fly 由大厅和未来生存大服共用；当前 Lobby 只负责大厅世界的 /fly
 fly:
-  #是否启用 /fly 和飞行权限
+  #是否启用 /fly 和公共飞行鉴权
   enabled: true
 
   #允许切换飞行的权限节点
-  permission: "moboxgame.lobby.fly"
+  #公共节点为 moboxgame.fly；旧节点 moboxgame.lobby.fly 仍作为兼容别名
+  permission: "moboxgame.fly"
 
   #冒险模式下是否允许飞行
   allow-in-adventure: true

@@ -33,10 +33,10 @@ commands:
     usage: /hide
     aliases: [hideplayers, h]
     permission: moboxgame.lobby.hide
+  #不在命令声明处限制单一节点，FlyCommand 会按配置同时检查 moboxgame.fly 和旧别名
   fly:
-    description: 切换大厅飞行
+    description: 切换公共飞行（当前仅大厅世界）
     usage: /fly
-    permission: moboxgame.lobby.fly
 
 permissions:
   moboxgame.lobby.use:
@@ -48,8 +48,13 @@ permissions:
   moboxgame.lobby.hide:
     description: 允许隐藏或显示其他玩家
     default: true
+  moboxgame.fly:
+    description: 允许在大厅和未来生存大服使用公共飞行
+    default: false
+    children:
+      moboxgame.lobby.fly: true
   moboxgame.lobby.fly:
-    description: 允许切换大厅飞行
+    description: 旧版大厅飞行权限兼容别名
     default: false
   moboxgame.lobby.switch:
     description: 允许通过大厅菜单切换到其他大厅服务器

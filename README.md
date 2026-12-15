@@ -82,7 +82,7 @@ plugins/
 | `gamemode.bypass-permission` | 绕过强制游戏模式的权限 |
 | `gamemode.check-interval-seconds` | 游戏模式周期检查间隔 |
 | `fly.enabled` | 是否启用 `/fly` |
-| `fly.permission` | 飞行切换权限，默认 `moboxgame.lobby.fly` |
+| `fly.permission` | 公共飞行权限，默认 `moboxgame.fly`；`moboxgame.lobby.fly` 仍作为旧节点兼容别名 |
 | `fly.allow-in-adventure` | 冒险模式下是否允许飞行 |
 | `npcs.enabled` | 是否启用 NPC 右键绑定 |
 | `npcs.cancel-trade` | 是否取消配置 NPC 的交易/原版交互 |
@@ -361,7 +361,9 @@ NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生�
 
 普通玩家进入大厅后会强制使用 `gamemode.mode`，默认为冒险模式。若玩家拥有 `gamemode.bypass-permission` 且 `gamemode.admin-bypass: true`，则不会强制切换游戏模式。
 
-`/fly` 用于切换大厅飞行。默认需要 `moboxgame.lobby.fly`，权限默认关闭，可在后续交给 VIP 组授予。玩家进入、重生和配置重载时会重新应用飞行权限；没有权限时只提示，不改变普通玩家的原有飞行状态。
+`/fly` 用于切换飞行。默认公共权限节点为 `moboxgame.fly`，默认不授予；该节点由大厅和未来生存大服共用，当前 Lobby 只负责大厅世界的 `/fly`。推荐在生产环境把 `moboxgame.fly` 授予 SVIP 组。
+
+`moboxgame.lobby.fly` 作为旧版兼容别名保留：仅持有旧节点的玩家仍可使用 `/fly`，配置仍为旧节点时授予新节点也同样有效。新配置和生产授权请统一使用 `moboxgame.fly`。玩家进入、重生和配置重载时会重新应用飞行权限；没有权限时只提示，不改变普通玩家的原有飞行状态。
 
 冒险模式下是否允许飞行由 `fly.allow-in-adventure` 控制。
 
@@ -393,7 +395,7 @@ NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生�
 | `/spectate [游戏ID] [房间ID]` | `moboxgame.lobby.spectate` | 打开观战入口或请求观战 |
 | `/spawn` | `moboxgame.lobby.use` | 返回大厅出生点 |
 | `/hide` | `moboxgame.lobby.hide` | 切换隐藏或显示其他玩家 |
-| `/fly` | `moboxgame.lobby.fly` | 切换大厅飞行 |
+| `/fly` | `moboxgame.fly`（兼容 `moboxgame.lobby.fly`） | 切换大厅世界飞行 |
 | `/lobby help` | `moboxgame.lobby.admin` | 查看管理命令帮助 |
 | `/lobby reload` | `moboxgame.lobby.admin` | 重载配置和消息 |
 | `/lobby status` | `moboxgame.lobby.admin` | 查看大厅运行状态 |
@@ -418,7 +420,8 @@ NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生�
 | `moboxgame.lobby.use` | 允许 | 使用大厅菜单、队列和基础物品 |
 | `moboxgame.lobby.spectate` | 允许 | 使用观战入口 |
 | `moboxgame.lobby.hide` | 允许 | 使用 `/hide` 隐藏或显示其他玩家 |
-| `moboxgame.lobby.fly` | 禁止 | 切换大厅飞行；可后续授予 VIP 组 |
+| `moboxgame.fly` | 禁止 | 公共飞行权限，由大厅和未来生存大服共用；当前 Lobby 只负责大厅世界 `/fly`，推荐授予 SVIP 组 |
+| `moboxgame.lobby.fly` | 禁止 | 旧版大厅飞行兼容别名；仍可使用，生产只需授予 `moboxgame.fly` |
 | `moboxgame.lobby.switch` | 允许 | 通过选择大厅菜单切换大厅服务器 |
 | `moboxgame.lobby.queue.hunter` | 允许 | 加入猎人游戏队列 |
 | `moboxgame.lobby.queue.deathswap` | 允许 | 加入死亡交换队列 |
@@ -497,7 +500,7 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 
 ### 无法开启飞行
 
-检查玩家是否拥有 `moboxgame.lobby.fly`，以及 `fly.enabled` 和 `fly.allow-in-adventure` 是否开启。没有飞行权限的玩家不会被改变当前飞行状态。
+检查玩家是否拥有公共权限 `moboxgame.fly`（旧节点 `moboxgame.lobby.fly` 仍兼容），以及 `fly.enabled` 和 `fly.allow-in-adventure` 是否开启。`moboxgame.fly` 由大厅和未来生存大服共用，当前 Lobby 只在大厅世界处理 `/fly`。没有飞行权限的玩家不会被改变当前飞行状态。
 
 ### 大厅时间没有变化
 

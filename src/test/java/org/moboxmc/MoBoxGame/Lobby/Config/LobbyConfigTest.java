@@ -84,7 +84,7 @@ public class LobbyConfigTest {
         assertTrue(config.isGamemodeAdminBypass());
         assertEquals("moboxgame.lobby.admin",config.getGamemodeBypassPermission());
         assertTrue(config.isFlyEnabled());
-        assertEquals("moboxgame.lobby.fly",config.getFlyPermission());
+        assertEquals("moboxgame.fly",config.getFlyPermission());
         assertTrue(config.isFlyAllowInAdventure());
         assertTrue(config.isProtectionAdminBypass());
         assertTrue(config.isNpcsEnabled());

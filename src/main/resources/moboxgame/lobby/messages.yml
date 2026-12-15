@@ -66,13 +66,13 @@ npc:
   cooldown: "&e{npc} 操作太快，请 {seconds} 秒后再试"
   command-failed: "&c{npc} 的绑定指令执行失败"
 
-#大厅飞行
+#公共飞行
 fly:
-  enabled: "&a已开启大厅飞行"
-  disabled-state: "&7已关闭大厅飞行"
-  disabled: "&c大厅飞行功能未启用"
-  no-permission: "&c你没有大厅飞行权限"
-  only-lobby: "&c大厅飞行只在大厅世界可用"
+  enabled: "&a已开启飞行"
+  disabled-state: "&7已关闭飞行"
+  disabled: "&c飞行功能未启用"
+  no-permission: "&c你没有公共飞行权限"
+  only-lobby: "&c当前 Lobby 只在大厅世界提供飞行"
   mode-disabled: "&c当前游戏模式不允许飞行"
 
 #隐藏其他玩家
