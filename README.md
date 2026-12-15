@@ -165,9 +165,9 @@ plugins/
 | `vip` | `group.vip` | 蓝色 `&9` |
 | `default` | `group.default` | 绿色 `&a` |
 
-普通玩家、未命中权限组和 `join-message.default` 都使用绿色 `&a`。Spigot 1.8.8 没有独立的橙色代码，MVP 与 MVP+ 使用 `&6`。
+普通玩家、未命中权限组和 `join-message.default` 都使用绿色 `&a`；回退标签保持 `&8[&a大厅&8]`，`groups` 的 `default` 组标签保持 `&8[&a玩家&8]`。Spigot 1.8.8 没有独立的橙色代码，MVP 与 MVP+ 使用 `&6`。
 
-默认配置继续使用 `groups[].id`、`groups[].permission`、`groups[].message` 三个字段，不新增 `color` 字段；颜色直接写在每组的 `message` 中，便于旧配置按组合并。组标签和 `{player}` 使用该组颜色，普通说明文字使用灰色 `&7`。
+默认配置继续使用 `groups[].id`、`groups[].permission`、`groups[].message` 三个字段，不新增 `color` 字段；颜色直接写在每组的 `message` 中，便于旧配置按组合并。组标签和 `{player}` 使用该组颜色，进入说明使用灰色 `&7`，`{server}` 保留白色 `&f`，`{online}` 保留绿色 `&a`。
 
 升级已有配置时无需改变结构，只需按上表更新各组的 `message` 颜色，并确认 `admin` 位于 `groups` 第一位。
 

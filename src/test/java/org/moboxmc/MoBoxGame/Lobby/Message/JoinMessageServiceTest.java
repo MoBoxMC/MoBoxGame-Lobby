@@ -63,11 +63,12 @@ public class JoinMessageServiceTest {
     @Test
     public void usesGreenForDefaultGroupAndFallback() throws Exception {
         LobbyConfig config = bundledConfig();
-        String expected = "§8[§a玩家§8] §aAlice §7进入了 lobby-01，当前在线 12";
+        String fallback = "§8[§a大厅§8] §aAlice §7进入了 §flobby-01§7，当前在线 §a12";
+        String defaultGroup = "§8[§a玩家§8] §aAlice §7进入了 §flobby-01§7，当前在线 §a12";
 
-        assertEquals(expected,
+        assertEquals(fallback,
                 JoinMessageService.resolve(config,"Alice",new HashSet<String>(),12));
-        assertEquals(expected,
+        assertEquals(defaultGroup,
                 JoinMessageService.resolve(config,"Alice",permissions("group.default"),12));
     }
 
@@ -75,9 +76,9 @@ public class JoinMessageServiceTest {
     public void usesBlueForVipAndVipPlus() throws Exception {
         LobbyConfig config = bundledConfig();
 
-        assertEquals("§8[§9VIP§8] §9Alice §7进入了 lobby-01，当前在线 12",
+        assertEquals("§8[§9VIP§8] §9Alice §7进入了 §flobby-01§7，当前在线 §a12",
                 JoinMessageService.resolve(config,"Alice",permissions("group.vip"),12));
-        assertEquals("§8[§9VIP+§8] §9Alice §7进入了 lobby-01，当前在线 12",
+        assertEquals("§8[§9VIP+§8] §9Alice §7进入了 §flobby-01§7，当前在线 §a12",
                 JoinMessageService.resolve(config,"Alice",permissions("group.vip_plus"),12));
     }
 
@@ -85,9 +86,9 @@ public class JoinMessageServiceTest {
     public void usesYellowForSvipAndSvipPlus() throws Exception {
         LobbyConfig config = bundledConfig();
 
-        assertEquals("§8[§eSVIP§8] §eAlice §7进入了 lobby-01，当前在线 12",
+        assertEquals("§8[§eSVIP§8] §eAlice §7进入了 §flobby-01§7，当前在线 §a12",
                 JoinMessageService.resolve(config,"Alice",permissions("group.svip"),12));
-        assertEquals("§8[§eSVIP+§8] §eAlice §7进入了 lobby-01，当前在线 12",
+        assertEquals("§8[§eSVIP+§8] §eAlice §7进入了 §flobby-01§7，当前在线 §a12",
                 JoinMessageService.resolve(config,"Alice",permissions("group.svip_plus"),12));
     }
 
@@ -95,9 +96,9 @@ public class JoinMessageServiceTest {
     public void usesOrangeForMvpAndMvpPlus() throws Exception {
         LobbyConfig config = bundledConfig();
 
-        assertEquals("§8[§6MVP§8] §6Alice §7进入了 lobby-01，当前在线 12",
+        assertEquals("§8[§6MVP§8] §6Alice §7进入了 §flobby-01§7，当前在线 §a12",
                 JoinMessageService.resolve(config,"Alice",permissions("group.mvp"),12));
-        assertEquals("§8[§6MVP+§8] §6Alice §7进入了 lobby-01，当前在线 12",
+        assertEquals("§8[§6MVP+§8] §6Alice §7进入了 §flobby-01§7，当前在线 §a12",
                 JoinMessageService.resolve(config,"Alice",permissions("group.mvp_plus"),12));
     }
 
@@ -108,7 +109,7 @@ public class JoinMessageServiceTest {
                 "group.default","group.vip","group.vip_plus","group.svip","group.svip_plus",
                 "group.mvp","group.mvp_plus","moboxgame.lobby.admin");
 
-        assertEquals("§8[§c管理§8] §cAlice §7进入了 lobby-01，当前在线 12",
+        assertEquals("§8[§c管理§8] §cAlice §7进入了 §flobby-01§7，当前在线 §a12",
                 JoinMessageService.resolve(config,"Alice",permissions,12));
     }
 
