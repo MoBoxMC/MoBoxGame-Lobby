@@ -24,50 +24,53 @@ messages:
   file: "messages.yml"
 
 #玩家加入大厅时显示的登录信息
-#只发送一条，通过 PlayerJoinEvent#setJoinMessage 替换服务端原版加入信息
+#只发送一条；插件接管 PlayerJoinEvent 的原版加入信息，并在权限组注入后发送
 join-message:
   #是否启用；关闭后完全保留服务端原版加入信息
   enabled: true
 
   #没有命中任何权限组时使用的默认文案
+  #默认组使用绿色 &a；普通说明文字使用灰色 &7 保持可读性
   #支持 {player}、{group}、{online}、{server} 和 & 颜色代码
-  default: "&8[&b大厅&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+  default: "&8[&a玩家&8] &a{player} &7进入了 {server}，当前在线 {online}"
 
   #按列表从上到下匹配，第一个命中的权限组生效
-  #高权限组放在前面，default 组放在最后
-  #每一组必须提供 id、permission、message
+  #管理员组必须放在第一位，拥有管理员权限时优先于任何 VIP 组
+  #保持 id、permission、message 三个字段，不新增 color 字段；颜色直接写在 message 中
+  #颜色规范：普通/默认 &a，VIP/VIP+ &9，SVIP/SVIP+ &e，MVP/MVP+ &6，管理员 &c
+  #组标签和 {player} 使用组颜色，普通说明文字使用 &7
   groups:
     - id: "admin"
       permission: "moboxgame.lobby.admin"
-      message: "&8[&c管理&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+      message: "&8[&c管理&8] &c{player} &7进入了 {server}，当前在线 {online}"
 
     - id: "mvp_plus"
       permission: "group.mvp_plus"
-      message: "&8[&6MVP+&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+      message: "&8[&6MVP+&8] &6{player} &7进入了 {server}，当前在线 {online}"
 
     - id: "mvp"
       permission: "group.mvp"
-      message: "&8[&6MVP&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+      message: "&8[&6MVP&8] &6{player} &7进入了 {server}，当前在线 {online}"
 
     - id: "svip_plus"
       permission: "group.svip_plus"
-      message: "&8[&dSVIP+&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+      message: "&8[&eSVIP+&8] &e{player} &7进入了 {server}，当前在线 {online}"
 
     - id: "svip"
       permission: "group.svip"
-      message: "&8[&dSVIP&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+      message: "&8[&eSVIP&8] &e{player} &7进入了 {server}，当前在线 {online}"
 
     - id: "vip_plus"
       permission: "group.vip_plus"
-      message: "&8[&bVIP+&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+      message: "&8[&9VIP+&8] &9{player} &7进入了 {server}，当前在线 {online}"
 
     - id: "vip"
       permission: "group.vip"
-      message: "&8[&bVIP&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+      message: "&8[&9VIP&8] &9{player} &7进入了 {server}，当前在线 {online}"
 
     - id: "default"
       permission: "group.default"
-      message: "&8[&7玩家&8] &f{player} &7进入了 &f{server}&7，当前在线 &a{online}"
+      message: "&8[&a玩家&8] &a{player} &7进入了 {server}，当前在线 {online}"
 
 #玩家进入大厅时的登录烟效
 #只在大厅世界、玩家附近发送无伤害的 SMOKE 粒子，不会生成药水效果或实体

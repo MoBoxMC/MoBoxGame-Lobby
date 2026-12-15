@@ -54,8 +54,8 @@ plugins/
 | `config-version` | 配置结构版本 |
 | `server-id` | 当前大厅服务器 ID，必须与 Proxy 配置一致 |
 | `join-message.enabled` | 是否替换玩家加入大厅时的默认信息，默认开启 |
-| `join-message.default` | 未命中权限组时使用的登录信息 |
-| `join-message.groups` | 按顺序匹配的权限组登录信息列表 |
+| `join-message.default` | 未命中权限组时使用的登录信息，默认绿色 `&a` |
+| `join-message.groups` | 按顺序匹配的权限组登录信息列表；管理员优先，各档使用独立颜色 |
 | `login-effect.smoke.enabled` | 是否启用进入大厅的无伤害烟雾效果 |
 | `login-effect.smoke.radius` | 烟雾粒子散布半径，默认 `1.5` |
 | `login-effect.smoke.count` | 每次脉冲的粒子数量，默认 `12` |
@@ -148,22 +148,28 @@ plugins/
 
 ## 玩家登录信息
 
-`join-message.enabled` 默认开启，使用 `PlayerJoinEvent#setJoinMessage` 替换服务端原版加入信息；关闭后完全保留原版。
+`join-message.enabled` 默认开启。Lobby 会接管 `PlayerJoinEvent` 的原版加入信息，在 LuckPerms 权限组注入后延迟发送一条自定义登录信息；关闭后完全保留原版。
 
-`join-message.groups` 按配置文件从上到下匹配，命中第一条拥有对应权限的组后立即停止。高权限组应放在前面，`default` 组放在最后；没有命中任何组时使用 `join-message.default`。
+`join-message.groups` 按配置文件从上到下匹配，命中第一条拥有对应权限的组后立即停止。管理员组固定放在第一位，因此同时拥有管理员和 VIP 权限时优先显示管理员信息；`default` 组放在最后。没有命中任何组时使用 `join-message.default`。
 
-默认组：
+默认颜色：
 
-| 组 ID | 权限 |
-|---|---|
-| `admin` | `moboxgame.lobby.admin` |
-| `mvp_plus` | `group.mvp_plus` |
-| `mvp` | `group.mvp` |
-| `svip_plus` | `group.svip_plus` |
-| `svip` | `group.svip` |
-| `vip_plus` | `group.vip_plus` |
-| `vip` | `group.vip` |
-| `default` | `group.default` |
+| 组 ID | 权限 | 颜色 |
+|---|---|---|
+| `admin` | `moboxgame.lobby.admin` | 红色 `&c` |
+| `mvp_plus` | `group.mvp_plus` | 橙色 `&6` |
+| `mvp` | `group.mvp` | 橙色 `&6` |
+| `svip_plus` | `group.svip_plus` | 黄色 `&e` |
+| `svip` | `group.svip` | 黄色 `&e` |
+| `vip_plus` | `group.vip_plus` | 蓝色 `&9` |
+| `vip` | `group.vip` | 蓝色 `&9` |
+| `default` | `group.default` | 绿色 `&a` |
+
+普通玩家、未命中权限组和 `join-message.default` 都使用绿色 `&a`。Spigot 1.8.8 没有独立的橙色代码，MVP 与 MVP+ 使用 `&6`。
+
+默认配置继续使用 `groups[].id`、`groups[].permission`、`groups[].message` 三个字段，不新增 `color` 字段；颜色直接写在每组的 `message` 中，便于旧配置按组合并。组标签和 `{player}` 使用该组颜色，普通说明文字使用灰色 `&7`。
+
+升级已有配置时无需改变结构，只需按上表更新各组的 `message` 颜色，并确认 `admin` 位于 `groups` 第一位。
 
 支持占位符：
 

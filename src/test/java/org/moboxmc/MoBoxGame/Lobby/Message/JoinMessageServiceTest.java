@@ -2,9 +2,13 @@ package org.moboxmc.MoBoxGame.Lobby.Message;
 
 import org.junit.Test;
 import org.moboxmc.MoBoxGame.Lib.Config.MapConfig;
+import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,9 +26,7 @@ public class JoinMessageServiceTest {
         groups.add(group("vip_plus","group.vip_plus","&dVIP+ {player}"));
 
         LobbyConfig config = config(true,"&7default","lobby-01",groups);
-        Set<String> permissions = new HashSet<String>();
-        permissions.add("group.vip");
-        permissions.add("group.vip_plus");
+        Set<String> permissions = permissions("group.vip","group.vip_plus");
 
         assertEquals("§bVIP Alice",
                 JoinMessageService.resolve(config,"Alice",permissions,10));
@@ -45,11 +47,9 @@ public class JoinMessageServiceTest {
         List<Map<String,Object>> groups = new ArrayList<Map<String,Object>>();
         groups.add(group("vip","group.vip","&b{group}&f/{player}&7/{online}&7/{server}"));
         LobbyConfig config = config(true,"&7default","lobby-03",groups);
-        Set<String> permissions = new HashSet<String>();
-        permissions.add("group.vip");
 
         assertEquals("§bvip§f/Alice§7/8§7/lobby-03",
-                JoinMessageService.resolve(config,"Alice",permissions,8));
+                JoinMessageService.resolve(config,"Alice",permissions("group.vip"),8));
     }
 
     @Test
@@ -58,6 +58,67 @@ public class JoinMessageServiceTest {
                 new ArrayList<Map<String,Object>>());
 
         assertNull(JoinMessageService.resolve(config,"Alice",new HashSet<String>(),1));
+    }
+
+    @Test
+    public void usesGreenForDefaultGroupAndFallback() throws Exception {
+        LobbyConfig config = bundledConfig();
+        String expected = "§8[§a玩家§8] §aAlice §7进入了 lobby-01，当前在线 12";
+
+        assertEquals(expected,
+                JoinMessageService.resolve(config,"Alice",new HashSet<String>(),12));
+        assertEquals(expected,
+                JoinMessageService.resolve(config,"Alice",permissions("group.default"),12));
+    }
+
+    @Test
+    public void usesBlueForVipAndVipPlus() throws Exception {
+        LobbyConfig config = bundledConfig();
+
+        assertEquals("§8[§9VIP§8] §9Alice §7进入了 lobby-01，当前在线 12",
+                JoinMessageService.resolve(config,"Alice",permissions("group.vip"),12));
+        assertEquals("§8[§9VIP+§8] §9Alice §7进入了 lobby-01，当前在线 12",
+                JoinMessageService.resolve(config,"Alice",permissions("group.vip_plus"),12));
+    }
+
+    @Test
+    public void usesYellowForSvipAndSvipPlus() throws Exception {
+        LobbyConfig config = bundledConfig();
+
+        assertEquals("§8[§eSVIP§8] §eAlice §7进入了 lobby-01，当前在线 12",
+                JoinMessageService.resolve(config,"Alice",permissions("group.svip"),12));
+        assertEquals("§8[§eSVIP+§8] §eAlice §7进入了 lobby-01，当前在线 12",
+                JoinMessageService.resolve(config,"Alice",permissions("group.svip_plus"),12));
+    }
+
+    @Test
+    public void usesOrangeForMvpAndMvpPlus() throws Exception {
+        LobbyConfig config = bundledConfig();
+
+        assertEquals("§8[§6MVP§8] §6Alice §7进入了 lobby-01，当前在线 12",
+                JoinMessageService.resolve(config,"Alice",permissions("group.mvp"),12));
+        assertEquals("§8[§6MVP+§8] §6Alice §7进入了 lobby-01，当前在线 12",
+                JoinMessageService.resolve(config,"Alice",permissions("group.mvp_plus"),12));
+    }
+
+    @Test
+    public void usesRedForAdminBeforeAllVipGroups() throws Exception {
+        LobbyConfig config = bundledConfig();
+        Set<String> permissions = permissions(
+                "group.default","group.vip","group.vip_plus","group.svip","group.svip_plus",
+                "group.mvp","group.mvp_plus","moboxgame.lobby.admin");
+
+        assertEquals("§8[§c管理§8] §cAlice §7进入了 lobby-01，当前在线 12",
+                JoinMessageService.resolve(config,"Alice",permissions,12));
+    }
+
+    private LobbyConfig bundledConfig() throws Exception {
+        Path dataDirectory = Files.createTempDirectory("moboxgame-lobby-join-message-color-test");
+        YamlConfigService service = new YamlConfigService(dataDirectory,
+                "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
+        LobbyConfig config = new LobbyConfig();
+        config.reload(service.getConfig());
+        return config;
     }
 
     private LobbyConfig config(boolean enabled, String defaultMessage, String serverId,
@@ -80,5 +141,9 @@ public class JoinMessageServiceTest {
         group.put("permission",permission);
         group.put("message",message);
         return group;
+    }
+
+    private Set<String> permissions(String... values) {
+        return new HashSet<String>(Arrays.asList(values));
     }
 }
