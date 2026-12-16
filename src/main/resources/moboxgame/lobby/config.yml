@@ -532,7 +532,7 @@ menu:
     #请求切换所需的权限
     permission: "moboxgame.lobby.switch"
 
-    #同一玩家两次切换请求的最小间隔，单位毫秒
+    #同一玩家两次切换请求的最小间隔，单位毫秒；选择大厅与游戏入口直接切换共用
     cooldown-millis: 3000
 
     #大厅菜单大小必须是 9 的倍数
@@ -563,6 +563,8 @@ menu:
 
   #游戏入口配置
   #键名就是发送给 Proxy 的 gameId，建议使用小写英文与短横线
+  #queue-enabled:true 的入口走游戏排队；配置 direct-server 的入口点击后直接跨服，不进入队列
+  #未配置 direct-server 且 queue-enabled:false 的入口保持“筹备中/暂未开放”
   games:
     hunter:
       enabled: true
@@ -620,15 +622,20 @@ menu:
       slot: 29
       material: "GRASS"
       data: 0
-      display-name: "&a生存服务器"
+      display-name: "&a进入生存大服"
+      #保留游戏排队关闭状态；此入口通过 direct-server 直接切换，不走 Proxy 游戏队列
       queue-enabled: false
       queue-permission: "moboxgame.lobby.queue.survival"
       spectate-enabled: false
+      #直接切换目标服务器名；只允许配置中出现的 direct-server，留空则继续显示未开放
+      direct-server: "survival-01"
+      #点击直接进入所需的权限节点
+      permission: "moboxgame.lobby.survival"
       lore:
-        - "&7状态：&e筹备中"
-        - "&8暂未开放"
+        - "&7服务器：&f{server}"
+        - "&7状态：&a{server_status}"
         - ""
-        - "&8后续开放后可从本入口接入"
+        - "&a点击进入"
 
     tarkov:
       enabled: true

@@ -3,6 +3,7 @@ package org.moboxmc.MoBoxGame.Lobby.Network;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 
 import java.io.ByteArrayOutputStream;
@@ -37,16 +38,22 @@ public final class ProxyServerSwitchService {
     private volatile LobbyConfig config;
 
     public ProxyServerSwitchService(Plugin plugin, LobbyConfig config) {
+        this(plugin,config,true);
+    }
+
+    ProxyServerSwitchService(Plugin plugin, LobbyConfig config, boolean registerChannel) {
         if (plugin == null) {
             throw new IllegalArgumentException("插件不能为空");
         }
         this.plugin = plugin;
         this.config = config;
         this.lastRequestAt = new ConcurrentHashMap<UUID,Long>();
-        try {
-            Bukkit.getMessenger().registerOutgoingPluginChannel(plugin,BUNGEE_CHANNEL);
-        } catch (RuntimeException e) {
-            plugin.getLogger().warning("无法注册 BungeeCord 切换频道：" + e.getMessage());
+        if (registerChannel) {
+            try {
+                Bukkit.getMessenger().registerOutgoingPluginChannel(plugin,BUNGEE_CHANNEL);
+            } catch (RuntimeException e) {
+                plugin.getLogger().warning("无法注册 BungeeCord 切换频道：" + e.getMessage());
+            }
         }
     }
 
@@ -70,22 +77,52 @@ public final class ProxyServerSwitchService {
         if (!isValidServerName(target) || !snapshot.isLobbySelectorServerAllowed(target)) {
             return Result.INVALID_SERVER;
         }
+        return executeSwitch(player,target,snapshot);
+    }
+
+    /**
+     * 安全执行游戏入口直接切换。
+     *
+     * 目标服务器必须出现在当前配置的游戏入口 direct-server 中，与
+     * lobby-selector.servers 白名单相互独立；权限为空时表示入口不额外检查权限。
+     */
+    public Result requestDirect(Player player, String serverName, String permission) {
+        if (player == null) {
+            return Result.SEND_FAILED;
+        }
+        LobbyConfig snapshot = this.config;
+        if (snapshot == null) {
+            return Result.SEND_FAILED;
+        }
+        String target = normalize(serverName);
+        if (!isDirectServerAllowed(snapshot,target)) {
+            return Result.INVALID_SERVER;
+        }
+        String requiredPermission = permission == null ? "" : permission.trim();
+        if (!requiredPermission.isEmpty() && !player.hasPermission(requiredPermission)) {
+            return Result.NO_PERMISSION;
+        }
+        return executeSwitch(player,target,snapshot);
+    }
+
+    private Result executeSwitch(Player player, String target, LobbyConfig snapshot) {
         if (target.equalsIgnoreCase(snapshot.getServerId())) {
             return Result.CURRENT_SERVER;
         }
 
         long now = System.currentTimeMillis();
-        Long last = lastRequestAt.get(player.getUniqueId());
+        UUID playerUuid = player.getUniqueId();
+        Long last = lastRequestAt.get(playerUuid);
         long cooldown = snapshot.getLobbySelectorCooldownMillis();
         if (last != null && cooldown > 0L && now - last.longValue() < cooldown) {
             return Result.COOLDOWN;
         }
         if (sendConnect(player,target)) {
-            lastRequestAt.put(player.getUniqueId(),Long.valueOf(now));
+            lastRequestAt.put(playerUuid,Long.valueOf(now));
             return Result.SUCCESS;
         }
         if (sendServerCommand(player,target)) {
-            lastRequestAt.put(player.getUniqueId(),Long.valueOf(now));
+            lastRequestAt.put(playerUuid,Long.valueOf(now));
             return Result.SUCCESS;
         }
         return Result.SEND_FAILED;
@@ -128,12 +165,31 @@ public final class ProxyServerSwitchService {
         }
     }
 
+    public static boolean isDirectServerAllowed(LobbyConfig snapshot, String serverName) {
+        if (snapshot == null) {
+            return false;
+        }
+        String target = normalize(serverName);
+        if (!isValidServerName(target)) {
+            return false;
+        }
+        for (GameDefinition game : snapshot.getGames()) {
+            if (game == null || !game.hasDirectServer()) {
+                continue;
+            }
+            if (target.equals(normalize(game.getDirectServer()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isValidServerName(String serverName) {
         String value = serverName == null ? "" : serverName.trim().toLowerCase(Locale.ROOT);
         return value.matches("[a-z0-9_-]{1,64}");
     }
 
-    private String normalize(String value) {
+    private static String normalize(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 }

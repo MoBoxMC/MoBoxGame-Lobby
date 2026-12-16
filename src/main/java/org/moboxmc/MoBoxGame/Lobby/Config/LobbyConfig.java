@@ -488,11 +488,18 @@ public final class LobbyConfig {
                     config.getInt(basePath + ".data",0),
                     config.getString(basePath + ".display-name",gameId),
                     config.getStringList(basePath + ".lore"));
+            String directServer = trim(config.getString(basePath + ".direct-server",""));
+            String defaultDirectPermission = "survival".equalsIgnoreCase(gameId)
+                    ? LobbyPermissions.SURVIVAL : "";
+            String directPermission = trim(config.getString(basePath + ".permission",
+                    defaultDirectPermission));
             GameDefinition game = new GameDefinition(
                     gameId,
                     config.getBoolean(basePath + ".queue-enabled",true),
                     trim(config.getString(basePath + ".queue-permission",LobbyPermissions.queue(gameId))),
                     config.getBoolean(basePath + ".spectate-enabled",true),
+                    directServer,
+                    directPermission,
                     item);
             if (this.gamesById.containsKey(gameId)) {
                 continue;

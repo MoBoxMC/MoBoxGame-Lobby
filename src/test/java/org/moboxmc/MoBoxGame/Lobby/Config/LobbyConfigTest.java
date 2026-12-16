@@ -4,6 +4,7 @@ import org.junit.Test;
 import org.moboxmc.MoBoxGame.Lib.Config.Config;
 import org.moboxmc.MoBoxGame.Lib.Config.MapConfig;
 import org.moboxmc.MoBoxGame.Lib.Config.YamlConfigService;
+import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -77,8 +78,21 @@ public class LobbyConfigTest {
         assertTrue(config.isSafeZoneEnabled());
         assertEquals(100.0D,config.getSafeZoneRadius(),0.0001D);
         assertEquals(0.0D,config.getSafeZoneMinY(),0.0001D);
-        assertFalse(config.getGame("survival").isQueueEnabled());
+        GameDefinition survival = config.getGame("survival");
+        assertNotNull(survival);
+        assertEquals(29,survival.getMenuItem().getSlot());
+        assertEquals("&a进入生存大服",survival.getMenuItem().getDisplayName());
+        assertEquals(4,survival.getMenuItem().getLore().size());
+        assertTrue(survival.getMenuItem().getLore().contains("&7服务器：&f{server}"));
+        assertTrue(survival.getMenuItem().getLore().contains("&7状态：&a{server_status}"));
+        assertEquals("&a点击进入",survival.getMenuItem().getLore().get(3));
+        assertFalse(survival.isQueueEnabled());
+        assertTrue(survival.hasDirectServer());
+        assertEquals("survival-01",survival.getDirectServer());
+        assertTrue(survival.hasDirectPermission());
+        assertEquals(LobbyPermissions.SURVIVAL,survival.getDirectPermission());
         assertFalse(config.getGame("tarkov").isQueueEnabled());
+        assertFalse(config.getGame("tarkov").hasDirectServer());
         assertTrue(config.isGamemodeEnabled());
         assertEquals("ADVENTURE",config.getGamemodeMode());
         assertTrue(config.isGamemodeAdminBypass());
@@ -305,6 +319,58 @@ public class LobbyConfigTest {
         assertEquals(1,config.getVipTiers().size());
         assertEquals(99L,findVipTier(config,1).getPricePoints());
         assertEquals(30,findVipTier(config,1).getItem().getSlot());
+    }
+
+    @Test
+    public void supportsDirectServerGameEntryConfiguration() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        Map<String,Object> menu = new LinkedHashMap<String,Object>();
+        Map<String,Object> games = new LinkedHashMap<String,Object>();
+
+        Map<String,Object> direct = new LinkedHashMap<String,Object>();
+        direct.put("enabled",Boolean.TRUE);
+        direct.put("slot",Integer.valueOf(29));
+        direct.put("queue-enabled",Boolean.FALSE);
+        direct.put("direct-server","  SURVIVAL-02  ");
+        direct.put("permission","custom.lobby.survival");
+        games.put("direct_game",direct);
+
+        Map<String,Object> unavailable = new LinkedHashMap<String,Object>();
+        unavailable.put("enabled",Boolean.TRUE);
+        unavailable.put("slot",Integer.valueOf(33));
+        unavailable.put("queue-enabled",Boolean.FALSE);
+        games.put("coming_soon",unavailable);
+
+        Map<String,Object> invalidDirect = new LinkedHashMap<String,Object>();
+        invalidDirect.put("enabled",Boolean.TRUE);
+        invalidDirect.put("slot",Integer.valueOf(34));
+        invalidDirect.put("queue-enabled",Boolean.FALSE);
+        invalidDirect.put("direct-server","../survival");
+        games.put("invalid_direct",invalidDirect);
+
+        menu.put("games",games);
+        root.put("menu",menu);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        GameDefinition directGame = config.getGame("direct_game");
+        assertNotNull(directGame);
+        assertFalse(directGame.isQueueEnabled());
+        assertTrue(directGame.hasDirectServer());
+        assertEquals("survival-02",directGame.getDirectServer());
+        assertTrue(directGame.hasDirectPermission());
+        assertEquals("custom.lobby.survival",directGame.getDirectPermission());
+
+        GameDefinition comingSoon = config.getGame("coming_soon");
+        assertNotNull(comingSoon);
+        assertFalse(comingSoon.isQueueEnabled());
+        assertFalse(comingSoon.hasDirectServer());
+        assertFalse(comingSoon.hasDirectPermission());
+
+        GameDefinition invalid = config.getGame("invalid_direct");
+        assertNotNull(invalid);
+        assertFalse(invalid.hasDirectServer());
     }
 
     @Test

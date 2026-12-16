@@ -29,6 +29,7 @@ public class LobbyPermissionContractTest {
         assertTrue(permissions.containsKey(LobbyPermissions.FLY));
         assertTrue(permissions.containsKey(LobbyPermissions.FLY_LEGACY));
         assertTrue(permissions.containsKey(LobbyPermissions.SWITCH));
+        assertTrue(permissions.containsKey(LobbyPermissions.SURVIVAL));
         assertTrue(permissions.containsKey(LobbyPermissions.ADMIN));
         assertTrue(permissions.containsKey(LobbyPermissions.queue("hunter")));
         assertTrue(permissions.containsKey(LobbyPermissions.queue("deathswap")));
@@ -53,6 +54,18 @@ public class LobbyPermissionContractTest {
         Map<?,?> children = (Map<?,?>) canonical.get("children");
         assertNotNull(children);
         assertTrue(Boolean.TRUE.equals(children.get(LobbyPermissions.FLY_LEGACY)));
+    }
+
+    @Test
+    public void survivalDirectEntryPermissionDefaultsAllowed() throws Exception {
+        Path dataDirectory = Files.createTempDirectory("moboxgame-lobby-survival-permission-test");
+        YamlConfigService service = new YamlConfigService(dataDirectory,"plugin.yml","plugin.yml");
+        Config descriptor = service.getConfig();
+
+        Map<String,Object> permissions = descriptor.getSection("permissions").asMap();
+        Map<?,?> survival = (Map<?,?>) permissions.get(LobbyPermissions.SURVIVAL);
+        assertNotNull(survival);
+        assertTrue(Boolean.TRUE.equals(survival.get("default")));
     }
 
     @Test

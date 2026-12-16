@@ -425,6 +425,10 @@ public final class MenuService {
         }
         GameDefinition game = snapshot.getGameBySlot(slot);
         if (game != null) {
+            if (game.hasDirectServer()) {
+                handleDirectGameClick(player,game);
+                return;
+            }
             if (!game.isQueueEnabled()) {
                 player.sendMessage(LobbyText.prefixed(messages,"menu.game-unavailable"));
                 return;
@@ -455,6 +459,39 @@ public final class MenuService {
                 openMain(player);
             }
             return;
+        }
+    }
+
+    private void handleDirectGameClick(Player player, GameDefinition game) {
+        if (game == null || player == null) {
+            return;
+        }
+        if (game.hasDirectPermission() && !player.hasPermission(game.getDirectPermission())) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-no-permission"));
+            return;
+        }
+        if (queueService.isQueued(player.getUniqueId()) || queueService.isPending(player.getUniqueId())) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-queue-active"));
+            return;
+        }
+
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        placeholders.put("server",game.getDirectServer());
+        ProxyServerSwitchService.Result result = serverSwitchService.requestDirect(
+                player,game.getDirectServer(),game.getDirectPermission());
+        if (result == ProxyServerSwitchService.Result.SUCCESS) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-requested",placeholders));
+            player.closeInventory();
+        } else if (result == ProxyServerSwitchService.Result.NO_PERMISSION) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-no-permission"));
+        } else if (result == ProxyServerSwitchService.Result.CURRENT_SERVER) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-current",placeholders));
+        } else if (result == ProxyServerSwitchService.Result.COOLDOWN) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-cooldown"));
+        } else if (result == ProxyServerSwitchService.Result.INVALID_SERVER) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.game-unavailable"));
+        } else {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-failed",placeholders));
         }
     }
 
@@ -651,6 +688,9 @@ public final class MenuService {
         placeholders.put("queue_status",entry != null
                 ? queueService.displayStatus(entry.getStatus())
                 : pending != null ? queueService.displayStatus("PENDING") : "-");
+        placeholders.put("server",game.hasDirectServer() ? game.getDirectServer() : "-");
+        placeholders.put("server_status",LobbyText.plain(messages,game.hasDirectServer()
+                ? "menu.direct-server-online" : "menu.direct-server-preparing"));
         return placeholders;
     }
 

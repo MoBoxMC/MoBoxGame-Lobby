@@ -98,7 +98,7 @@ plugins/
 | `menu.profile` | 我的大厅资料菜单大小、中心槽位和返回槽位 |
 | `menu.vip-entry` | 主菜单 VIP 入口，默认 31 格 |
 | `menu.lobby-selector` | 第六行选择大厅按钮、允许的大厅列表、权限和冷却 |
-| `menu.games` | 游戏 ID、槽位、图标、排队权限和观战开关 |
+| `menu.games` | 游戏 ID、槽位、图标、排队权限、观战开关、`direct-server` 和直接进入权限 |
 | `vip` | VIP 状态显示和权限回退 |
 | `vip.shop` | VIP 页面大小、购买天数、账户物品和六档价格 |
 | `level` | 积分/等级读取和缓存 |
@@ -238,7 +238,8 @@ plugins/
 
 - 左键游戏图标：加入该游戏队列。
 - 右键游戏图标：打开该游戏的房间列表。
-- 生存服务器、塔科夫服务器入口显示“筹备中/暂未开放”，点击不会发送排队请求。
+- 生存大服入口位于槽位 29，点击后直接切换到配置的 `survival-01`，不走游戏队列。
+- 塔科夫服务器入口未配置 `direct-server`，继续显示“筹备中/暂未开放”，点击不会发送排队或切换请求。
 - 玩家资料物品：右键打开独立的“我的大厅资料”菜单；左键不会打开游戏选择菜单。
 - 离开队列物品：离开当前游戏队列。
 - 隐藏其他玩家物品：切换大厅其他玩家的实体可见性。
@@ -273,6 +274,20 @@ plugins/
 - Spigot 侧无法收到 BungeeCord 的最终路由 ACK；“已请求切换”只表示请求已成功交给插件消息或回退命令，实际传送仍由 Proxy 完成。
 
 从旧版升级时，需要合并 `menu.main-items`、`menu.profile` 和 `menu.lobby-selector` 配置。
+
+### 生存大服入口
+
+主菜单 29 格默认显示“进入生存大服”，Lore 显示配置的服务器名、状态和“点击进入”。点击后直接请求 Proxy 切换到 `menu.games.survival.direct-server` 指定的服务器，不发送游戏排队请求。
+
+- 默认配置：`queue-enabled: false`、`direct-server: "survival-01"`、`permission: "moboxgame.lobby.survival"`。
+- 点击需要 `moboxgame.lobby.survival` 权限，默认允许；没有权限时不会发送切换请求。
+- 只有配置中出现过的 `direct-server` 才能被直接切换，与 `menu.lobby-selector.servers` 大厅列表互相独立，不需要把 `survival-01` 加进大厅选择列表。
+- 优先发送 BungeeCord `Connect` 插件消息；插件消息发送异常时回退到玩家侧 `server survival-01` 命令。
+- 与选择大厅共用 `menu.lobby-selector.cooldown-millis` 冷却；排队中、已在目标服、冷却中或发送失败时都会留在 Lobby 并给出提示。
+- 发送成功后会显示连接提示并关闭菜单。认证和 Proxy 路由由 Proxy 负责，Proxy 可拦截未认证或不满足 SURVIVAL 组条件的直接进入请求。
+- 如果要继续保留某个筹备入口，不要填写 `direct-server`，并保持 `queue-enabled: false`；该入口会继续提示“暂未开放”。
+
+从旧版升级时，需要把 `menu.games.survival` 合并到现有 `config.yml`，并同步 `messages.yml` 的 `menu.direct-*` 消息和 `plugin.yml` 的 `moboxgame.lobby.survival` 权限。
 
 ### 我的大厅资料
 
@@ -429,6 +444,7 @@ NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生�
 | `moboxgame.fly` | 禁止 | 公共飞行权限，由大厅和未来生存大服共用；当前 Lobby 只负责大厅世界 `/fly`，推荐授予 SVIP 组 |
 | `moboxgame.lobby.fly` | 禁止 | 旧版大厅飞行兼容别名；仍可使用，生产只需授予 `moboxgame.fly` |
 | `moboxgame.lobby.switch` | 允许 | 通过选择大厅菜单切换大厅服务器 |
+| `moboxgame.lobby.survival` | 允许 | 通过大厅主菜单直接进入常驻生存大服 |
 | `moboxgame.lobby.queue.hunter` | 允许 | 加入猎人游戏队列 |
 | `moboxgame.lobby.queue.deathswap` | 允许 | 加入死亡交换队列 |
 | `moboxgame.lobby.queue.bedwars` | 允许 | 加入起床战争队列 |
@@ -532,7 +548,8 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 
 ### 生存/塔科夫入口没有反应
 
-两个入口当前为筹备状态，`queue-enabled` 为 `false`，点击不会发送排队请求。后续开放时修改对应游戏入口配置即可。
+- 生存大服：检查 `menu.games.survival.direct-server` 是否为 `survival-01`、`permission` 是否为 `moboxgame.lobby.survival`，以及玩家是否正在排队或处于切换冷却。请求发送失败时会给出提示并留在 Lobby；后端不可用时由 Proxy 处理回退。
+- 塔科夫入口：当前没有配置 `direct-server` 且 `queue-enabled: false`，因此保持“筹备中/暂未开放”，点击不会发送排队或切换请求。
 
 ### 隐藏其他玩家后 Tab 列表也消失
 

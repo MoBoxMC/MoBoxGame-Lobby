@@ -41,6 +41,13 @@ menu:
   switch-queue-active: "&e排队中不能切换大厅，请先执行 &f/queue leave"
   switch-requested: "&a已请求切换到大厅 &f{server}"
   switch-failed: "&c切换大厅请求发送失败，请稍后重试"
+  direct-server-online: "在线"
+  direct-server-preparing: "筹备中"
+  direct-connect-requested: "&a正在连接 &f{server}&a..."
+  direct-connect-current: "&e你已经在 &f{server}&e 中"
+  direct-connect-no-permission: "&c你没有进入该服务器的权限"
+  direct-connect-queue-active: "&e排队中不能切换服务器，请先执行 &f/queue leave"
+  direct-connect-failed: "&c连接 &f{server}&c 失败，请稍后重试"
   back-name: "&a返回游戏选择"
   back-lore:
     - "&7点击返回上一级"
