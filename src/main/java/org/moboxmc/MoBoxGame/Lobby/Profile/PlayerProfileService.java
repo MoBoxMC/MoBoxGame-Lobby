@@ -152,14 +152,12 @@ public final class PlayerProfileService {
         LobbyVipData vipData = loadVipData(player,snapshot);
         if (vipData != null) {
             profile.setVipActive(vipData.isActive());
-            profile.setVipLevel(vipData.getVipLevel());
-            profile.setVipExpiresAt(vipData.getExpiresAt());
+            profile.setVipLevel(vipData.getActiveLevel());
             profile.setVipLabel(vipData.getLabel());
         } else {
             boolean active = hasFallbackVip(player,snapshot);
             profile.setVipActive(active);
             profile.setVipLevel(active ? 1 : 0);
-            profile.setVipExpiresAt(0L);
             profile.setVipLabel(active ? snapshot.getVipFallbackLabel() : "");
         }
         this.profiles.put(player.getUniqueId(),profile);

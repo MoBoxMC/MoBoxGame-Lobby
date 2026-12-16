@@ -12,7 +12,6 @@ import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
-import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipGrant;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyMenuItem;
@@ -27,6 +26,7 @@ import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
 import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopService;
 import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopSnapshot;
+import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopText;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
 import org.moboxmc.MoBoxGame.Lobby.Util.MaterialUtil;
 
@@ -149,7 +149,10 @@ public final class MenuService {
         holder.setInventory(inventory);
         fill(inventory,snapshot);
 
-        Map<String,Object> base = vipPlaceholders(player,shop,snapshot);
+        Map<String,Object> base = new LinkedHashMap<String,Object>(
+                VipShopText.accountPlaceholders(messages,shop,snapshot));
+        base.put("player",player.getName());
+        base.put("days",String.valueOf(snapshot.getVipShopDurationDays()));
         LobbyMenuItem infoItem = snapshot.getVipShopInfoItem();
         if (infoItem != null && infoItem.isEnabled() && snapshot.getVipShopInfoSlot() >= 0
                 && snapshot.getVipShopInfoSlot() < inventory.getSize()) {
@@ -163,58 +166,37 @@ public final class MenuService {
                     rendered.getLore(),base));
         }
 
-        long now = System.currentTimeMillis();
         List<VipTierDefinition> tiers = snapshot.getVipTiers();
         for (int i = 0; i < tiers.size(); i++) {
             VipTierDefinition tier = tiers.get(i);
             LobbyMenuItem item = tier.getItem();
-            if (item == null || !item.isEnabled() || item.getSlot() < 0
-                    || item.getSlot() >= inventory.getSize()) {
-                continue;
+            if (item != null && item.isEnabled() && item.getSlot() >= 0
+                    && item.getSlot() < inventory.getSize()) {
+                String priceText = vipShopService.formatPrice(tier.getPricePoints());
+                Map<String,Object> placeholders = new LinkedHashMap<String,Object>(base);
+                placeholders.put("tier",item.getDisplayName());
+                placeholders.put("level",String.valueOf(tier.getLevel()));
+                placeholders.put("price",priceText);
+                List<String> lore = VipShopText.purchaseLore(messages,snapshot,tier,priceText);
+                LobbyMenuItem rendered = new LobbyMenuItem(item.getId(),true,item.getSlot(),item.getMaterial(),
+                        item.getData(),item.getDisplayName(),lore);
+                inventory.setItem(rendered.getSlot(),MaterialUtil.createItem(rendered,rendered.getDisplayName(),
+                        rendered.getLore(),placeholders));
             }
-            Map<String,Object> placeholders = new LinkedHashMap<String,Object>(base);
-            placeholders.put("tier",item.getDisplayName());
-            placeholders.put("level",String.valueOf(tier.getLevel()));
-            placeholders.put("price",vipShopService.formatPrice(tier.getPricePoints()));
-            placeholders.put("days",String.valueOf(snapshot.getVipShopDurationDays()));
-            LobbyVipGrant activeGrant = shop.findActiveGrant(tier.getLevel(),now);
-            placeholders.put("status",activeGrant == null
-                    ? LobbyText.plain(messages,"vip.shop.tier-available")
-                    : LobbyText.plain(messages,"vip.shop.tier-active",
-                    singlePlaceholder("expires",vipShopService.formatExpiry(activeGrant.getExpiresAt()))));
-            placeholders.put("tier_expires",activeGrant == null
-                    ? "-" : vipShopService.formatExpiry(activeGrant.getExpiresAt()));
-            List<String> lore = item.getLore();
-            if (lore.isEmpty()) {
-                lore = messages.getList("vip.shop.tier-lore");
+            LobbyMenuItem switchItem = tier.getSwitchItem();
+            if (switchItem != null && switchItem.isEnabled() && switchItem.getSlot() >= 0
+                    && switchItem.getSlot() < inventory.getSize()) {
+                Map<String,Object> switchPlaceholders = new LinkedHashMap<String,Object>(base);
+                switchPlaceholders.putAll(VipShopText.switchPlaceholders(messages,shop,snapshot,tier));
+                List<String> switchLore = VipShopText.switchLore(messages,tier);
+                LobbyMenuItem rendered = new LobbyMenuItem(switchItem.getId(),true,switchItem.getSlot(),
+                        switchItem.getMaterial(),switchItem.getData(),switchItem.getDisplayName(),switchLore);
+                inventory.setItem(rendered.getSlot(),MaterialUtil.createItem(rendered,
+                        rendered.getDisplayName(),rendered.getLore(),switchPlaceholders));
             }
-            LobbyMenuItem rendered = new LobbyMenuItem(item.getId(),true,item.getSlot(),item.getMaterial(),
-                    item.getData(),item.getDisplayName(),lore);
-            inventory.setItem(rendered.getSlot(),MaterialUtil.createItem(rendered,rendered.getDisplayName(),
-                    rendered.getLore(),placeholders));
         }
         putBackItem(inventory,snapshot.getVipShopBackSlot());
         player.openInventory(inventory);
-    }
-
-    private Map<String,Object> vipPlaceholders(Player player, VipShopSnapshot shop, LobbyConfig snapshot) {
-        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-        placeholders.put("player",player.getName());
-        placeholders.put("balance",shop.getBalanceText());
-        placeholders.put("current",shop.getCurrentLabel());
-        placeholders.put("current_level",String.valueOf(shop.getCurrent().getVipLevel()));
-        placeholders.put("expires",shop.getExpiresText());
-        placeholders.put("grants",shop.getGrantsText());
-        placeholders.put("purchasing",shop.isPurchasing()
-                ? LobbyText.plain(messages,"vip.shop.processing") : "-");
-        placeholders.put("days",String.valueOf(snapshot.getVipShopDurationDays()));
-        return placeholders;
-    }
-
-    private Map<String,Object> singlePlaceholder(String key, Object value) {
-        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-        placeholders.put(key,value);
-        return placeholders;
     }
 
     public void openLobbySelector(Player player) {
@@ -498,18 +480,31 @@ public final class MenuService {
             openVipShop(player);
             return;
         }
-        final VipTierDefinition tier = snapshot.getVipTierBySlot(slot);
-        if (tier == null) {
+        final VipTierDefinition purchaseTier = snapshot.getVipTierBySlot(slot);
+        if (purchaseTier != null && purchaseTier.getItem() != null
+                && purchaseTier.getItem().isEnabled()) {
+            vipShopService.startPurchase(player,purchaseTier,new Runnable() {
+                @Override
+                public void run() {
+                    if (player.isOnline()) {
+                        openVipShop(player);
+                    }
+                }
+            });
             return;
         }
-        vipShopService.startPurchase(player,tier,new Runnable() {
-            @Override
-            public void run() {
-                if (player.isOnline()) {
-                    openVipShop(player);
+        final VipTierDefinition switchTier = snapshot.getVipSwitchTierBySlot(slot);
+        if (switchTier != null && switchTier.getSwitchItem() != null
+                && switchTier.getSwitchItem().isEnabled()) {
+            vipShopService.startSwitch(player,switchTier,new Runnable() {
+                @Override
+                public void run() {
+                    if (player.isOnline()) {
+                        openVipShop(player);
+                    }
                 }
-            }
-        });
+            });
+        }
     }
 
     private void handleLobbySelectorClick(Player player, LobbyMenuHolder holder, int slot,

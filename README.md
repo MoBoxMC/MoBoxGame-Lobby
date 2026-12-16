@@ -9,7 +9,7 @@ MoBoxGame Spigot 1.8.8 大厅交互插件，提供游戏选择、排队、房间
 - 加入队列、离开队列、查看排队状态。
 - 查看 Proxy 同步的房间列表。
 - 显示玩家积分、等级和 VIP 信息。
-- VIP 独立页面：查看点券余额、当前最高 VIP、全部有效授予并购买或续期六档 VIP。
+- VIP 独立页面：查看点券余额、当前生效等级和各档剩余时长，购买/续期并切换当前生效等级。
 - 按权限组显示配置化玩家加入信息。
 - 玩家进入大厅时显示无伤害烟雾效果。
 - `/spawn` 返回大厅出生点，安全区越界时自动回城。
@@ -100,7 +100,7 @@ plugins/
 | `menu.lobby-selector` | 第六行 53 格选择大厅按钮、大厅列表、权限和冷却 |
 | `menu.games` | 游戏 ID、槽位、图标、排队权限、观战开关、`direct-server` 和直接进入权限 |
 | `vip` | VIP 状态显示和权限回退 |
-| `vip.shop` | VIP 页面大小、购买天数、账户物品和六档价格 |
+| `vip.shop` | VIP 页面大小、账户物品、六档价格/特权/继承文案和切换按钮 |
 | `level` | 积分/等级读取和缓存 |
 
 配置键统一使用短横线。旧配置中的 `configVersion`、`server.id` 仍可作为迁移兼容读取，但建议改为 `config-version`、`server-id`。
@@ -113,16 +113,18 @@ plugins/
 
 ## VIP 会员与点券购买
 
-主菜单的 VIP 入口默认位于 49 格，打开独立 54 格 VIP 页面；点击返回按钮回到主菜单。购买只需要 `moboxgame.lobby.use`，不要求玩家预先拥有 VIP。
+主菜单的 VIP 入口默认位于 49 格，打开独立 54 格 VIP 页面；返回按钮回到主菜单。购买与切换只需要 `moboxgame.lobby.use`，不要求玩家预先拥有 VIP。
 
-页面显示：
+账户信息物品（默认 4 格）显示：
 
 - 玩家点券余额（来自 `MoBoxGame-Points`）
-- 当前生效的最高 VIP 等级与到期时间
-- 全部有效 VIP 授予记录（来自 `MoBoxGame-VIP`）
-- 六档 VIP 价格和当前持有状态
+- 当前生效 VIP 等级与名称
+- 六档 VIP 各自剩余时长，每档单独一行；某档为 0 时显示可配置的“已耗尽”
+- 购买/切换操作状态和刷新提示
 
-默认价格与时长：
+剩余时长使用人类可读中文格式，例如 `3天 4小时`、`12分钟`、`不足1分钟`、`已耗尽`；切换冷却结束时显示“可切换”。
+
+六档默认价格与单次购买时长：
 
 | 等级 | 档位 | 点券/月 | 默认时长 |
 |---|---|---:|---:|
@@ -133,18 +135,40 @@ plugins/
 | 5 | MVP | 238 | 30 天 |
 | 6 | MVP+ | 268 | 30 天 |
 
-购买行为：
+### 购买与续期
 
-- 点击目标档位先生成独立幂等键并调用 `PointsApi.deduct`，扣除成功后再调用 `VipApi.grant`。
-- 同一等级已有有效授予时由 VIP API 在同一等级上续期；购买高级档位只新增授予，不撤销任何低级 VIP 权益。
-- 当前生效档位始终显示玩家持有的最高等级。
-- 授予失败时会使用另一个独立幂等键调用 `PointsApi.add` 全额退款，并把两个键写入日志和失败提示。
-- 同一玩家同一时间只允许一个购买请求；异步完成后切回主线程刷新余额与页面。
-- 余额不足、Points/VIP 插件缺失或 API 未就绪时只显示友好提示，不创建本地假状态。
+购买按钮默认位于 19-24 格，每个按钮显示 VIP 名称/等级、点券价格、该档配置的特权列表和继承说明：
 
-配置位于 `vip.shop`：可修改 `duration-days`、`size`、`back-slot`、`info-item` 以及 `tiers.<1-6>.price-points` 和档位物品。
+- VIP 档标注“继承普通玩家（default）全部权限”；其余档标注“继承上一级（{previous}）全部权限”。
+- 特权列表来自 `vip.shop.tiers.<等级>.benefits`，只填写已验证的能力。
+- 点击后调用 `PointsApi.deduct`，扣款成功后再调用 `VipApi.grant`；同一等级已有剩余时长时会在该等级上续期。
+- 购买高级档只增加目标档位时长，不撤销任何低级 VIP 权益。
+- 授予失败时使用独立幂等键调用 `PointsApi.add` 全额退款，并在日志和玩家提示中保留扣款/退款键。
+- 同一玩家同时只允许一个 VIP 购买或切换操作；余额不足、插件缺失或 API 未就绪时会给出友好提示。
 
-从旧版升级时需要合并 `menu.vip-entry`、`vip.shop` 和 `messages.yml` 的 `vip.shop` 段。
+### 切换当前生效等级
+
+切换按钮默认位于 28-33 格，与上方 19-24 格购买按钮一一对应。切换只会改变“当前生效等级”，不会修改点券，也不会改变六档已经购买的各档剩余时长。
+
+- 每个切换按钮显示该档剩余时长、当前生效 VIP、当前生效等级、切换冷却和点击提示。
+- 当前生效、可切换、无剩余时长、冷却中和不可用状态使用不同颜色/文案区分。
+- 点击先进行本地预检：目标档无剩余时长、已是当前生效或冷却中时直接提示；通过后异步调用 `VipApi.switchActive`。
+- VIP 插件负责真正的 1 小时切换冷却和 LuckPerms 同步；Lobby 不修改权限组或各档余额。
+- VIP API 返回 `SWITCH_COOLDOWN`、`TARGET_NOT_OWNED`、`ALREADY_ACTIVE` 或其他失败时显示对应提示，菜单保持可用。
+- 切换成功会刷新页面和玩家资料；等待 API 返回期间不会阻塞主线程。
+
+### VIP 页面配置
+
+`vip.shop` 可修改 `duration-days`、`size`、`back-slot`、`info-item` 以及 `tiers.<1-6>`。每个档位包含：
+
+- `slot`、`material`、`data`、`display-name`、`price-points`
+- `benefits`：购买按钮逐行显示的特权列表
+- `inherit-text`：继承说明，支持 `{previous}` 上一档名称
+- `switch-item`：下一行切换按钮的槽位、材质、名称和 Lore
+
+账户信息 Lore 支持 `{balance}`、`{current}`、`{current_level}`、`{remaining_vip}`、`{remaining_vip_plus}`、`{remaining_svip}`、`{remaining_svip_plus}`、`{remaining_mvp}`、`{remaining_mvp_plus}`、`{remaining_1}` 至 `{remaining_6}`、`{purchasing}`、`{switching}`。切换按钮 Lore 支持 `{remaining}`、`{current}`、`{current_level}`、`{cooldown}`、`{switch_cd}`、`{switch_status}`、`{switch_color}`、`{click_text}`、`{tier}`。
+
+`VipApi` 需要 API 版本 3。若只安装旧版 VIP API（缺少 API 3 剩余时长/切换方法），页面会安全降级并提示不可用，不会崩溃；升级后把默认 `vip.shop` 配置和 `messages.yml` 的 `vip.shop` 段合并到现有文件。
 
 ## 玩家登录信息
 
@@ -463,7 +487,7 @@ NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生�
 
 ### MoBoxGame-VIP
 
-安装后，Lobby 会显示 VIP 等级、到期状态和 VIP 标记，并在 VIP 页面读取全部有效授予和执行购买续期。未安装或关闭 `vip.use-api` 时，会根据 `vip.permissions` 使用 LuckPerms 权限回退；此时 VIP 购买会提示 VIP 插件未就绪。
+安装后，Lobby 会读取 VIP API 3 的当前生效等级、各档剩余时长并显示 VIP 标记；VIP 页面支持购买续期与当前生效等级切换。未安装、关闭 `vip.use-api` 或仅支持旧 API 时会安全降级；权限回退仍可根据 `vip.permissions` 显示基础 VIP 身份，但购买/切换会提示 API 不可用。
 
 ### MoBoxGame-Points
 
@@ -495,11 +519,15 @@ Proxy 未上线、尚未同步房间，或当前游戏没有可用房间。先�
 
 ### VIP 显示不正确
 
-检查 `MoBoxGame-VIP` 是否启用、玩家 VIP 是否已加载，以及 `vip.permissions` 权限回退配置。
+检查 `MoBoxGame-VIP` 是否启用且提供 API 3，玩家 VIP 数据是否已加载，以及 `vip.permissions` 权限回退配置。
 
 ### VIP 页面显示“未接入”或无法购买
 
-确认 `MoBoxGame-VIP` 与 `MoBoxGame-Points` 均已安装且启动完成。VIP 页面购买要求两个插件 API 同时就绪；余额不足或购买失败不会创建假队列或假 VIP 状态。升级后需要将 `vip.shop` 消息段合并到现有 `messages.yml`。
+确认 `MoBoxGame-VIP` 已升级到 API 3，购买还需 `MoBoxGame-Points` 就绪。余额不足、购买失败或 API 异常不会创建假 VIP 状态；切换只要求 VIP API 3，不消耗点券。升级后需要把默认 `config.yml` 的 `vip.shop` 和 `messages.yml` 的 `vip.shop` 段合并到现有配置。
+
+### 无法切换 VIP 当前生效等级
+
+检查目标档是否有剩余时长、是否已经是当前生效 VIP、是否处于 VIP 切换冷却；切换按钮会显示剩余时长和冷却状态。冷却由 VIP 插件执行，不能通过重开菜单跳过。
 
 ### 执行 `/spawn` 后没有传送
 

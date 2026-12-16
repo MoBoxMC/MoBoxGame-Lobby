@@ -5,7 +5,6 @@ import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipData;
-import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipGrant;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Config.VipTierDefinition;
 import org.moboxmc.MoBoxGame.Lobby.Integration.PointsApiHook;
@@ -13,30 +12,23 @@ import org.moboxmc.MoBoxGame.Lobby.Integration.PointsApiLookup;
 import org.moboxmc.MoBoxGame.Lobby.Integration.VipApiHook;
 import org.moboxmc.MoBoxGame.Lobby.Profile.PlayerProfileService;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
+import org.moboxmc.MoBoxGame.Lobby.Util.VipDurationFormatter;
 
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Date;
 import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 大厅 VIP 页面与点券购买流程。
+ * 大厅 VIP 页面、点券购买与当前生效等级切换流程。
  *
- * PointsApi/VipApi 都通过 ServicesManager 反射适配；写操作全部异步执行，
+ * PointsApi/VipApi 都通过 ServicesManager 反射适配；所有写操作全部异步执行，
  * 完成后统一切回 Lobby 主线程刷新玩家资料和页面。
  */
 public final class VipShopService {
-    private static final String SOURCE = "MoBoxGame-Lobby";
     private final LibApi lib;
     private final MessageService messages;
     private final PlayerProfileService profileService;
-    private final java.util.Set<UUID> pendingPurchases;
+    private final VipOperationGuard operationGuard;
     private volatile LobbyConfig config;
     private volatile PointsApiHook pointsApi;
 
@@ -46,7 +38,7 @@ public final class VipShopService {
         this.messages = messages;
         this.profileService = profileService;
         this.config = config;
-        this.pendingPurchases = Collections.newSetFromMap(new ConcurrentHashMap<UUID,Boolean>());
+        this.operationGuard = new VipOperationGuard();
         this.pointsApi = discoverPointsApi();
     }
 
@@ -56,7 +48,7 @@ public final class VipShopService {
     }
 
     public void shutdown() {
-        pendingPurchases.clear();
+        operationGuard.clear();
     }
 
     private PointsApiHook discoverPointsApi() {
@@ -75,45 +67,90 @@ public final class VipShopService {
     }
 
     public VipShopSnapshot buildSnapshot(Player player) {
+        LobbyConfig snapshotConfig = config;
+        String unavailable = LobbyText.plain(messages,"vip.shop.unavailable");
         if (player == null) {
-            return new VipShopSnapshot(false,"-",false,null,"-","-",
-                    new ArrayList<LobbyVipGrant>(),"-",false);
+            return emptySnapshot(snapshotConfig,unavailable);
         }
         PointsApiHook points = pointsApi;
         boolean pointsAvailable = points != null && points.isReady();
         String balanceText = pointsAvailable
                 ? points.formatPoints(points.getBalance(player.getUniqueId()))
-                : LobbyText.plain(messages,"vip.shop.unavailable");
+                : unavailable;
         VipApiHook vip = profileService.getVipApiHook();
-        LobbyVipData current = null;
-        List<LobbyVipGrant> grants = null;
-        boolean vipAvailable = vip != null && vip.isShopSupported();
-        if (vip != null) {
-            current = vip.getVipData(player.getUniqueId(),player.getName());
-            grants = vip.getActiveGrants(player.getUniqueId());
-            if (current == null || grants == null) {
+        boolean vipAvailable = vip != null && vip.isApi3Supported();
+        String vipUnavailableText = vip == null
+                ? unavailable
+                : LobbyText.plain(messages,"vip.shop.api-unsupported");
+        String remainingUnavailableText = vip == null
+                ? unavailable
+                : LobbyText.plain(messages,"vip.shop.remaining-unavailable");
+        LobbyVipData current = LobbyVipData.empty();
+        if (vipAvailable) {
+            LobbyVipData loaded = vip.getVipData(player.getUniqueId(),player.getName());
+            if (loaded == null) {
                 vipAvailable = false;
+            } else {
+                current = loaded;
             }
         }
-        if (current == null) {
-            current = new LobbyVipData(false,"",0,0L);
+        String currentLabel;
+        if (!vipAvailable) {
+            currentLabel = vipUnavailableText;
+        } else if (current.isActive()) {
+            String label = current.getLabel();
+            currentLabel = label == null || label.trim().isEmpty()
+                    ? tierName(current.getActiveLevel()) : label;
+        } else {
+            currentLabel = LobbyText.plain(messages,"vip.shop.no-active");
         }
-        if (grants == null) {
-            grants = new ArrayList<LobbyVipGrant>();
+
+        Map<Integer,Long> remainingByLevel = new LinkedHashMap<Integer,Long>();
+        Map<Integer,String> remainingTextByLevel = new LinkedHashMap<Integer,String>();
+        StringBuilder summary = new StringBuilder();
+        if (snapshotConfig != null) {
+            for (VipTierDefinition tier : snapshotConfig.getVipTiers()) {
+                int level = tier.getLevel();
+                long remaining = vipAvailable ? current.getRemainingMillis(level) : 0L;
+                String text = vipAvailable
+                        ? VipDurationFormatter.formatRemaining(messages,remaining)
+                        : remainingUnavailableText;
+                remainingByLevel.put(Integer.valueOf(level),Long.valueOf(remaining));
+                remainingTextByLevel.put(Integer.valueOf(level),text);
+                if (vipAvailable && remaining > 0L) {
+                    if (summary.length() > 0) {
+                        summary.append("&7, ");
+                    }
+                    summary.append("&f").append(tierName(level)).append(" &7").append(text);
+                }
+            }
         }
-        String currentLabel = current.isActive()
-                ? (current.getLabel() == null || current.getLabel().trim().isEmpty()
-                ? tierName(current.getVipLevel()) : current.getLabel())
-                : LobbyText.plain(messages,"vip.shop.no-active");
-        String expiresText = current.isActive()
-                ? formatExpiry(current.getExpiresAt())
-                : "-";
         String grantsText = vipAvailable
-                ? formatGrants(grants)
-                : LobbyText.plain(messages,"vip.shop.unavailable");
-        return new VipShopSnapshot(pointsAvailable,balanceText,vipAvailable,current,
-                currentLabel,expiresText,grants,grantsText,
-                pendingPurchases.contains(player.getUniqueId()));
+                ? (summary.length() == 0L ? LobbyText.plain(messages,"vip.shop.no-grants") : summary.toString())
+                : vipUnavailableText;
+        long now = System.currentTimeMillis();
+        long cooldown = vipAvailable ? current.getCooldownRemainingMillis(now) : 0L;
+        String cooldownText = vipAvailable
+                ? VipDurationFormatter.formatCooldown(messages,cooldown)
+                : remainingUnavailableText;
+        String operation = operationGuard.getOperation(player.getUniqueId());
+        return new VipShopSnapshot(pointsAvailable,balanceText,vipAvailable,vipUnavailableText,
+                current,currentLabel,remainingByLevel,remainingTextByLevel,grantsText,
+                cooldown,cooldownText,VipOperationGuard.PURCHASE.equals(operation),
+                VipOperationGuard.SWITCH.equals(operation));
+    }
+
+    private VipShopSnapshot emptySnapshot(LobbyConfig snapshotConfig, String unavailable) {
+        Map<Integer,Long> remainingByLevel = new LinkedHashMap<Integer,Long>();
+        Map<Integer,String> remainingTextByLevel = new LinkedHashMap<Integer,String>();
+        if (snapshotConfig != null) {
+            for (VipTierDefinition tier : snapshotConfig.getVipTiers()) {
+                remainingByLevel.put(Integer.valueOf(tier.getLevel()),Long.valueOf(0L));
+                remainingTextByLevel.put(Integer.valueOf(tier.getLevel()),unavailable);
+            }
+        }
+        return new VipShopSnapshot(false,"-",false,unavailable,LobbyVipData.empty(),unavailable,
+                remainingByLevel,remainingTextByLevel,unavailable,0L,unavailable,false,false);
     }
 
     public String formatPrice(long pricePoints) {
@@ -128,25 +165,6 @@ public final class VipShopService {
         return String.valueOf(pricePoints);
     }
 
-    public String formatGrants(List<LobbyVipGrant> grants) {
-        if (grants == null || grants.isEmpty()) {
-            return LobbyText.plain(messages,"vip.shop.no-grants");
-        }
-        StringBuilder builder = new StringBuilder();
-        long now = System.currentTimeMillis();
-        for (LobbyVipGrant grant : grants) {
-            if (!grant.isActive(now)) {
-                continue;
-            }
-            if (builder.length() > 0) {
-                builder.append("&7, ");
-            }
-            builder.append("&f").append(tierName(grant.getLevel()))
-                    .append(" &7(").append(formatExpiry(grant.getExpiresAt())).append(")");
-        }
-        return builder.length() == 0 ? LobbyText.plain(messages,"vip.shop.no-grants") : builder.toString();
-    }
-
     public String tierName(int level) {
         LobbyConfig snapshot = config;
         if (snapshot != null) {
@@ -159,15 +177,8 @@ public final class VipShopService {
         return "VIP " + level;
     }
 
-    public String formatExpiry(long expiresAt) {
-        if (expiresAt <= 0L) {
-            return "-";
-        }
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT).format(new Date(expiresAt));
-    }
-
     /**
-     * 启动一次非阻塞购买；同一玩家同时只允许一个购买请求。
+     * 启动一次非阻塞购买；同一玩家同时只允许一个购买或切换请求。
      */
     public boolean startPurchase(Player player, VipTierDefinition tier, Runnable refreshCallback) {
         if (player == null || !player.isOnline() || tier == null) {
@@ -188,13 +199,21 @@ public final class VipShopService {
             return false;
         }
         VipApiHook vip = profileService.getVipApiHook();
-        if (vip == null || !vip.isShopSupported()) {
+        if (vip == null) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.vip-unavailable"));
+            return false;
+        }
+        if (!vip.isApi3Supported()) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.api-unsupported"));
+            return false;
+        }
+        if (!vip.isPurchaseSupported()) {
             player.sendMessage(LobbyText.prefixed(messages,"vip.shop.vip-unavailable"));
             return false;
         }
         final UUID playerId = player.getUniqueId();
-        if (!pendingPurchases.add(playerId)) {
-            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.purchase-busy"));
+        if (!operationGuard.tryStart(playerId,VipOperationGuard.PURCHASE)) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.operation-busy"));
             return false;
         }
         Map<String,Object> placeholders = tierPlaceholders(tier);
@@ -207,10 +226,10 @@ public final class VipShopService {
             }
             VipPurchaseProcessor.purchase(points,vip,playerId,player.getName(),tier.getLevel(),
                     tier.getPricePoints(),durationMillis).whenComplete((result,error) -> {
-                        completePurchase(playerId,player.getName(),tier,result,error,refreshCallback);
+                        completePurchase(playerId,tier,result,error,refreshCallback);
                     });
         } catch (RuntimeException e) {
-            pendingPurchases.remove(playerId);
+            operationGuard.finish(playerId,VipOperationGuard.PURCHASE);
             lib.getPlatform().getLogger().error("启动 VIP 购买流程失败",e);
             if (player.isOnline()) {
                 player.sendMessage(LobbyText.prefixed(messages,"vip.shop.purchase-failed"));
@@ -222,13 +241,92 @@ public final class VipShopService {
         return true;
     }
 
-    private void completePurchase(final UUID playerId, final String playerName, final VipTierDefinition tier,
+    /**
+     * 启动一次非阻塞当前生效等级切换；不修改点券或各档余额。
+     */
+    public boolean startSwitch(Player player, final VipTierDefinition tier, final Runnable refreshCallback) {
+        if (player == null || !player.isOnline() || tier == null) {
+            return false;
+        }
+        LobbyConfig snapshot = config;
+        if (snapshot == null || !snapshot.isVipShopEnabled()) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.disabled"));
+            return false;
+        }
+        if (!player.hasPermission(LobbyPermissions.USE)) {
+            player.sendMessage(LobbyText.prefixed(messages,"general.no-permission"));
+            return false;
+        }
+        VipApiHook vip = profileService.getVipApiHook();
+        if (vip == null) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.vip-unavailable"));
+            return false;
+        }
+        if (!vip.isApi3Supported()) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.api-unsupported"));
+            return false;
+        }
+        if (!vip.isSwitchSupported()) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-unavailable"));
+            return false;
+        }
+        final UUID playerId = player.getUniqueId();
+        if (!operationGuard.tryStart(playerId,VipOperationGuard.SWITCH)) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.operation-busy"));
+            return false;
+        }
+        LobbyVipData current;
+        try {
+            current = vip.getVipData(playerId,player.getName());
+        } catch (RuntimeException e) {
+            lib.getPlatform().getLogger().error("读取 VIP 切换前状态失败",e);
+            current = null;
+        }
+        if (current == null) {
+            operationGuard.finish(playerId,VipOperationGuard.SWITCH);
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-failed"));
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        VipSwitchOutcome blocked = VipSwitchProcessor.precheck(current,tier.getLevel(),now);
+        if (blocked != null) {
+            operationGuard.finish(playerId,VipOperationGuard.SWITCH);
+            handleSwitchOutcome(player,tier,blocked);
+            if (refreshCallback != null) {
+                refreshCallback.run();
+            }
+            return false;
+        }
+        Map<String,Object> placeholders = tierPlaceholders(tier);
+        player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-processing",placeholders));
+        try {
+            if (refreshCallback != null) {
+                refreshCallback.run();
+            }
+            VipSwitchProcessor.switchActive(vip,current,playerId,player.getName(),tier.getLevel(),now)
+                    .whenComplete((outcome,error) -> {
+                        completeSwitch(playerId,tier,outcome,error,refreshCallback);
+                    });
+        } catch (RuntimeException e) {
+            operationGuard.finish(playerId,VipOperationGuard.SWITCH);
+            lib.getPlatform().getLogger().error("启动 VIP 切换流程失败",e);
+            if (player.isOnline()) {
+                player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-failed"));
+                if (refreshCallback != null) {
+                    refreshCallback.run();
+                }
+            }
+        }
+        return true;
+    }
+
+    private void completePurchase(final UUID playerId, final VipTierDefinition tier,
                                   final VipPurchaseResult result, final Throwable error,
                                   final Runnable refreshCallback) {
+        operationGuard.finish(playerId,VipOperationGuard.PURCHASE);
         Runnable task = new Runnable() {
             @Override
             public void run() {
-                pendingPurchases.remove(playerId);
                 Player player = org.bukkit.Bukkit.getPlayer(playerId);
                 if (player == null || !player.isOnline()) {
                     return;
@@ -246,10 +344,50 @@ public final class VipShopService {
                 }
             }
         };
+        scheduleSync(task,"VIP 购买");
+    }
+
+    private void completeSwitch(final UUID playerId, final VipTierDefinition tier,
+                                final VipSwitchOutcome outcome, final Throwable error,
+                                final Runnable refreshCallback) {
+        operationGuard.finish(playerId,VipOperationGuard.SWITCH);
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                Player player = org.bukkit.Bukkit.getPlayer(playerId);
+                if (player == null || !player.isOnline()) {
+                    return;
+                }
+                if (error != null || outcome == null) {
+                    lib.getPlatform().getLogger().error("VIP 切换异步流程异常：" + playerId,error == null
+                            ? new IllegalStateException("missing switch result") : error);
+                    player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-failed"));
+                } else {
+                    handleSwitchOutcome(player,tier,outcome);
+                }
+                profileService.refresh(player);
+                if (refreshCallback != null) {
+                    refreshCallback.run();
+                }
+            }
+        };
+        scheduleSync(task,"VIP 切换");
+    }
+
+    private void scheduleSync(final Runnable task, String action) {
         try {
-            lib.getPlatform().getScheduler().runSync(task);
+            lib.getPlatform().getScheduler().runSync(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        task.run();
+                    } catch (RuntimeException e) {
+                        lib.getPlatform().getLogger().error("VIP " + action + "回调异常",e);
+                    }
+                }
+            });
         } catch (RuntimeException e) {
-            lib.getPlatform().getLogger().error("切回主线程刷新 VIP 购买结果失败",e);
+            lib.getPlatform().getLogger().error("切回主线程刷新 " + action + " 结果失败",e);
         }
     }
 
@@ -285,6 +423,34 @@ public final class VipShopService {
                         + " 扣款键=" + result.getDeductKey() + " 原因=" + result.getDetail());
                 player.sendMessage(LobbyText.prefixed(messages,"vip.shop.purchase-failed"));
                 break;
+        }
+    }
+
+    private void handleSwitchOutcome(Player player, VipTierDefinition tier, VipSwitchOutcome outcome) {
+        Map<String,Object> placeholders = tierPlaceholders(tier);
+        String cooldownText = VipDurationFormatter.formatCooldown(messages,
+                outcome == null ? 0L : outcome.getCooldownRemainingMillis());
+        placeholders.put("cooldown",cooldownText);
+        placeholders.put("switch_cd",cooldownText);
+        if (outcome != null && outcome.isSuccess()) {
+            lib.getPlatform().getLogger().info("玩家 " + player.getName() + " 切换当前生效 VIP 等级为 "
+                    + tier.getLevel());
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-success",placeholders));
+            return;
+        }
+        String code = outcome == null ? VipSwitchProcessor.CODE_API_ERROR : outcome.getCode();
+        if (VipSwitchProcessor.CODE_SWITCH_COOLDOWN.equals(code)) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-cooldown",placeholders));
+        } else if (VipSwitchProcessor.CODE_TARGET_NOT_OWNED.equals(code)) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-no-remaining",placeholders));
+        } else if (VipSwitchProcessor.CODE_ALREADY_ACTIVE.equals(code)) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-already-active",placeholders));
+        } else if (VipSwitchProcessor.CODE_UNSUPPORTED.equals(code)) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-unavailable",placeholders));
+        } else {
+            lib.getPlatform().getLogger().warn("VIP 切换失败：" + player.getName()
+                    + " 等级=" + tier.getLevel() + " 代码=" + code);
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.switch-failed",placeholders));
         }
     }
 

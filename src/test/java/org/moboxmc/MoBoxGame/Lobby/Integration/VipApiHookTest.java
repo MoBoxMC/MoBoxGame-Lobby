@@ -3,11 +3,11 @@ package org.moboxmc.MoBoxGame.Lobby.Integration;
 import org.junit.Test;
 import org.moboxmc.MoBoxGame.Lib.Platform.LibLogger;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipData;
-import org.moboxmc.MoBoxGame.Lobby.API.LobbyVipGrant;
 import org.moboxmc.MoBoxGame.Lobby.Shop.VipGrantOutcome;
+import org.moboxmc.MoBoxGame.Lobby.Shop.VipSwitchOutcome;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -20,137 +20,254 @@ import static org.junit.Assert.assertTrue;
 
 public class VipApiHookTest {
     @Test
-    public void reflectsActiveVipStatusAndDisplayName() {
-        FakeVipApi api = new FakeVipApi(2,System.currentTimeMillis() + 60000L);
+    public void reflectsApi3StatusAndAllRemainingLevels() {
+        FakeVipApi3 api = new FakeVipApi3();
+        api.activeLevel = 3;
+        api.remaining.put(Integer.valueOf(1),Long.valueOf(3L * 24L * 60L * 60L * 1000L
+                + 4L * 60L * 60L * 1000L));
+        api.remaining.put(Integer.valueOf(2),Long.valueOf(12L * 60L * 1000L));
+        api.remaining.put(Integer.valueOf(3),Long.valueOf(2L * 60L * 60L * 1000L));
+        api.activeRemaining = api.remaining.get(Integer.valueOf(3)).longValue();
+        api.nextSwitchAt = System.currentTimeMillis() + 30L * 60L * 1000L;
         VipApiHook provider = new VipApiHook(api,new SilentLogger(),"VIP");
+        UUID player = UUID.randomUUID();
 
-        LobbyVipData data = provider.getVipData(UUID.randomUUID(),"Tester");
+        assertTrue(provider.isApi3Supported());
+        assertTrue(provider.isPurchaseSupported());
+        assertTrue(provider.isSwitchSupported());
 
+        LobbyVipData data = provider.getVipData(player,"Tester");
         assertNotNull(data);
         assertTrue(data.isActive());
-        assertEquals(2,data.getVipLevel());
-        assertEquals("&6Gold",data.getLabel());
+        assertEquals(3,data.getActiveLevel());
+        assertEquals("&6SVIP",data.getLabel());
+        assertEquals(2L * 60L * 60L * 1000L,data.getActiveRemainingMillis());
+        assertEquals(3L * 24L * 60L * 60L * 1000L + 4L * 60L * 60L * 1000L,
+                data.getRemainingMillis(1));
+        assertEquals(12L * 60L * 1000L,data.getRemainingMillis(2));
+        assertTrue(data.getCooldownRemainingMillis(System.currentTimeMillis()) > 0L);
+        assertEquals(12L * 60L * 1000L,provider.getRemainingMillis(player,2));
     }
 
     @Test
-    public void reflectsExpiredVipAsInactive() {
-        FakeVipApi api = new FakeVipApi(2,System.currentTimeMillis() - 1000L);
+    public void reflectsSwitchSuccessAndFailureCodes() throws Exception {
+        FakeVipApi3 api = new FakeVipApi3();
+        api.activeLevel = 1;
+        api.remaining.put(Integer.valueOf(1),Long.valueOf(60L * 60L * 1000L));
+        api.remaining.put(Integer.valueOf(2),Long.valueOf(30L * 60L * 1000L));
+        api.activeRemaining = api.remaining.get(Integer.valueOf(1)).longValue();
+        api.switchCode = FakeVipCode.SUCCESS;
         VipApiHook provider = new VipApiHook(api,new SilentLogger(),"VIP");
+        UUID player = UUID.randomUUID();
 
-        LobbyVipData data = provider.getVipData(UUID.randomUUID(),"Tester");
+        VipSwitchOutcome success = provider.switchActive(player,"Tester",2)
+                .get(2,TimeUnit.SECONDS);
+        assertTrue(success.isSuccess());
+        assertEquals("SUCCESS",success.getCode());
+        assertNotNull(success.getStatus());
+        assertEquals(2,success.getStatus().getActiveLevel());
+        assertEquals(2,api.lastSwitchLevel);
 
-        assertNotNull(data);
-        assertTrue(!data.isActive());
-        assertEquals(2,data.getVipLevel());
+        api.switchCode = FakeVipCode.SWITCH_COOLDOWN;
+        api.switchCooldown = 45000L;
+        VipSwitchOutcome cooldown = provider.switchActive(player,"Tester",2)
+                .get(2,TimeUnit.SECONDS);
+        assertFalse(cooldown.isSuccess());
+        assertEquals("SWITCH_COOLDOWN",cooldown.getCode());
+        assertEquals(45000L,cooldown.getCooldownRemainingMillis());
+
+        api.switchCode = FakeVipCode.TARGET_NOT_OWNED;
+        VipSwitchOutcome notOwned = provider.switchActive(player,"Tester",5)
+                .get(2,TimeUnit.SECONDS);
+        assertFalse(notOwned.isSuccess());
+        assertEquals("TARGET_NOT_OWNED",notOwned.getCode());
     }
 
     @Test
-    public void reportsUnsupportedWhenWriteMethodsAreMissing() throws Exception {
-        VipApiHook provider = new VipApiHook(new FakeVipApi(2,System.currentTimeMillis() + 60000L),
-                new SilentLogger(),"VIP");
-        assertNull(provider.getActiveGrants(UUID.randomUUID()));
-        assertFalse(provider.isShopSupported());
-        VipGrantOutcome outcome = provider.grant(UUID.randomUUID(),"Tester",2,1000L,"Lobby","operator")
+    public void reportsUnsupportedWhenOnlyLegacyApi2MethodsExist() throws Exception {
+        FakeLegacyVipApi2 api = new FakeLegacyVipApi2();
+        VipApiHook provider = new VipApiHook(api,new SilentLogger(),"VIP");
+        UUID player = UUID.randomUUID();
+
+        assertFalse(provider.isApi3Supported());
+        assertFalse(provider.isPurchaseSupported());
+        assertFalse(provider.isSwitchSupported());
+        assertNull(provider.getVipData(player,"Tester"));
+        VipSwitchOutcome outcome = provider.switchActive(player,"Tester",2)
                 .get(2,TimeUnit.SECONDS);
         assertFalse(outcome.isSuccess());
         assertEquals("UNSUPPORTED",outcome.getCode());
     }
 
     @Test
-    public void reflectsActiveGrantsAndGrantResult() throws Exception {
-        FakeShopVipApi api = new FakeShopVipApi();
+    public void keepsGrantCompatibilityForApi3() throws Exception {
+        FakeVipApi3 api = new FakeVipApi3();
         VipApiHook provider = new VipApiHook(api,new SilentLogger(),"VIP");
         UUID player = UUID.randomUUID();
 
-        assertTrue(provider.isShopSupported());
-        List<LobbyVipGrant> grants = provider.getActiveGrants(player);
-        assertNotNull(grants);
-        assertEquals(1,grants.size());
-        assertEquals(2,grants.get(0).getLevel());
-        assertEquals("purchase",grants.get(0).getSource());
-        VipGrantOutcome outcome = provider.grant(player,"Tester",2,60000L,"Lobby","operator")
+        VipGrantOutcome outcome = provider.grant(player,"Tester",2,60L * 1000L,"Lobby","operator")
                 .get(2,TimeUnit.SECONDS);
         assertTrue(outcome.isSuccess());
         assertEquals("SUCCESS",outcome.getCode());
-        assertEquals(2,api.lastLevel);
+        assertEquals(2,api.lastGrantLevel);
     }
 
-    public static final class FakeVipApi {
-        private final int level;
-        private final long expiresAt;
+    public enum FakeVipCode {
+        SUCCESS,
+        SWITCH_COOLDOWN,
+        TARGET_NOT_OWNED,
+        ALREADY_ACTIVE,
+        DATABASE_ERROR
+    }
 
-        public FakeVipApi(int level, long expiresAt) {
-            this.level = level;
-            this.expiresAt = expiresAt;
+    public static final class FakeVipApi3 {
+        public int activeLevel;
+        public final Map<Integer,Long> remaining = new LinkedHashMap<Integer,Long>();
+        public long activeRemaining;
+        public long nextSwitchAt;
+        public FakeVipCode switchCode = FakeVipCode.SUCCESS;
+        public long switchCooldown;
+        public int lastGrantLevel;
+        public int lastSwitchLevel;
+        private final UUID uuid = UUID.randomUUID();
+
+        public FakeVipStatus getStatus(UUID playerUuid) {
+            return new FakeVipStatus(activeLevel,new LinkedHashMap<Integer,Long>(remaining),
+                    activeRemaining,nextSwitchAt,switchCooldown);
         }
 
-        public FakeVipStatus getStatus(UUID uuid) {
-            return new FakeVipStatus(level,expiresAt);
+        public long getRemainingMillis(UUID playerUuid, int level) {
+            Long value = remaining.get(Integer.valueOf(level));
+            return value == null ? 0L : value.longValue();
         }
 
         public FakeVipLevel getLevel(int level) {
-            return new FakeVipLevel("&6Gold");
-        }
-    }
-
-    public static final class FakeShopVipApi {
-        public int lastLevel;
-
-        public FakeVipStatus getStatus(UUID uuid) {
-            return new FakeVipStatus(2,System.currentTimeMillis() + 60000L);
+            return new FakeVipLevel(level == 3 ? "&6SVIP" : "&9VIP");
         }
 
-        public FakeVipLevel getLevel(int level) {
-            return new FakeVipLevel("&6Gold");
-        }
-
-        public List<FakeVipGrant> getActiveGrants(UUID uuid) {
-            List<FakeVipGrant> list = new ArrayList<FakeVipGrant>();
-            list.add(new FakeVipGrant(2,System.currentTimeMillis() + 60000L,"purchase"));
-            return list;
-        }
-
-        public CompletableFuture<FakeVipOperation> grant(UUID uuid, String name, int level,
+        public CompletableFuture<FakeVipOperation> grant(UUID playerUuid, String name, int level,
                                                           long durationMillis, String source, String operator) {
-            lastLevel = level;
-            return CompletableFuture.completedFuture(new FakeVipOperation(true,"SUCCESS"));
+            lastGrantLevel = level;
+            return CompletableFuture.completedFuture(new FakeVipOperation(true,FakeVipCode.SUCCESS,
+                    0L,getStatus(playerUuid)));
+        }
+
+        public CompletableFuture<FakeVipOperation> switchActive(UUID playerUuid, String name, int targetLevel) {
+            lastSwitchLevel = targetLevel;
+            if (switchCode == FakeVipCode.SUCCESS) {
+                activeLevel = targetLevel;
+                activeRemaining = remaining.containsKey(Integer.valueOf(targetLevel))
+                        ? remaining.get(Integer.valueOf(targetLevel)).longValue() : 0L;
+                nextSwitchAt = System.currentTimeMillis() + 3600000L;
+                return CompletableFuture.completedFuture(new FakeVipOperation(true,FakeVipCode.SUCCESS,
+                        3600000L,getStatus(playerUuid)));
+            }
+            return CompletableFuture.completedFuture(new FakeVipOperation(false,switchCode,
+                    switchCooldown,getStatus(playerUuid)));
         }
     }
 
-    public static final class FakeVipGrant {
-        private final int level;
-        private final long expiresAt;
-        private final String source;
+    public static final class FakeVipStatus {
+        private final int activeLevel;
+        private final Map<Integer,Long> remaining;
+        private final long activeRemaining;
+        private final long nextSwitchAt;
+        private final long cooldown;
 
-        public FakeVipGrant(int level, long expiresAt, String source) {
-            this.level = level;
-            this.expiresAt = expiresAt;
-            this.source = source;
+        public FakeVipStatus(int activeLevel, Map<Integer,Long> remaining,
+                             long activeRemaining, long nextSwitchAt, long cooldown) {
+            this.activeLevel = activeLevel;
+            this.remaining = remaining;
+            this.activeRemaining = activeRemaining;
+            this.nextSwitchAt = nextSwitchAt;
+            this.cooldown = cooldown;
         }
 
-        public int getLevel() { return level; }
-        public long getExpiresAt() { return expiresAt; }
-        public String getSource() { return source; }
+        public int getActiveLevel() {
+            return activeLevel;
+        }
+
+        public Map<Integer,Long> getRemainingByLevel() {
+            return remaining;
+        }
+
+        public long getActiveRemainingMillis() {
+            return activeRemaining;
+        }
+
+        public long getRemainingMillis(int level) {
+            Long value = remaining.get(Integer.valueOf(level));
+            return value == null ? 0L : value.longValue();
+        }
+
+        public long getNextSwitchAt() {
+            return nextSwitchAt;
+        }
+
+        public long getCooldownRemainingMillis(long now) {
+            if (cooldown > 0L) {
+                return cooldown;
+            }
+            return nextSwitchAt <= now ? 0L : nextSwitchAt - now;
+        }
+
+        @SuppressWarnings("unused")
+        public int getLevel() {
+            throw new AssertionError("API 3 调用不得读取旧 getLevel() 投影");
+        }
+
+        @SuppressWarnings("unused")
+        public long getExpiresAt() {
+            throw new AssertionError("API 3 调用不得读取旧 getExpiresAt() 投影");
+        }
     }
 
     public static final class FakeVipOperation {
         private final boolean success;
-        private final String code;
+        private final FakeVipCode code;
+        private final long cooldownRemainingMillis;
+        private final FakeVipStatus status;
 
-        public FakeVipOperation(boolean success, String code) {
+        public FakeVipOperation(boolean success, FakeVipCode code, long cooldownRemainingMillis,
+                                FakeVipStatus status) {
             this.success = success;
             this.code = code;
+            this.cooldownRemainingMillis = cooldownRemainingMillis;
+            this.status = status;
         }
 
-        public boolean isSuccess() { return success; }
-        public String getCode() { return code; }
+        public boolean isSuccess() {
+            return success;
+        }
+
+        public FakeVipCode getCode() {
+            return code;
+        }
+
+        public long getCooldownRemainingMillis() {
+            return cooldownRemainingMillis;
+        }
+
+        public FakeVipStatus getStatus() {
+            return status;
+        }
     }
 
-    public static final class FakeVipStatus {
+    public static final class FakeLegacyVipApi2 {
+        public FakeLegacyVipStatus getStatus(UUID uuid) {
+            return new FakeLegacyVipStatus(2,System.currentTimeMillis() + 60000L);
+        }
+
+        public FakeVipLevel getLevel(int level) {
+            return new FakeVipLevel("&6Gold");
+        }
+    }
+
+    public static final class FakeLegacyVipStatus {
         private final int level;
         private final long expiresAt;
 
-        public FakeVipStatus(int level, long expiresAt) {
+        public FakeLegacyVipStatus(int level, long expiresAt) {
             this.level = level;
             this.expiresAt = expiresAt;
         }
@@ -163,6 +280,7 @@ public class VipApiHookTest {
             return expiresAt;
         }
     }
+
 
     public static final class FakeVipLevel {
         private final String displayName;

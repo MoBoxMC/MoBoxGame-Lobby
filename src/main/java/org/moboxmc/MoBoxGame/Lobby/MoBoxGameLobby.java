@@ -380,6 +380,9 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         for (String warning : config.getMainMenuWarnings()) {
             logWarn(warning);
         }
+        for (String warning : config.getVipShopWarnings()) {
+            logWarn(warning);
+        }
     }
 
     private void logError(String message, Throwable throwable) {

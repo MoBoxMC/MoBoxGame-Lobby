@@ -98,6 +98,8 @@ public final class LobbyConfig {
     private LobbyMenuItem vipShopInfoItem;
     private final List<VipTierDefinition> vipTiers;
     private final Map<Integer,VipTierDefinition> vipTiersBySlot;
+    private final Map<Integer,VipTierDefinition> vipSwitchTiersBySlot;
+    private final List<String> vipShopWarnings;
     private boolean lobbySelectorEnabled;
     private String lobbySelectorPermission;
     private long lobbySelectorCooldownMillis;
@@ -134,6 +136,8 @@ public final class LobbyConfig {
         this.mainMenuWarnings = new ArrayList<String>();
         this.vipTiers = new ArrayList<VipTierDefinition>();
         this.vipTiersBySlot = new LinkedHashMap<Integer,VipTierDefinition>();
+        this.vipSwitchTiersBySlot = new LinkedHashMap<Integer,VipTierDefinition>();
+        this.vipShopWarnings = new ArrayList<String>();
     }
 
     /**
@@ -144,6 +148,7 @@ public final class LobbyConfig {
     public void reload(Config config) {
         this.hotbarWarnings.clear();
         this.mainMenuWarnings.clear();
+        this.vipShopWarnings.clear();
         this.configVersion = config.getInt("config-version",config.getInt("configVersion",1));
         this.debug = config.getBoolean("debug",false);
         this.serverId = normalizeServerId(config.getString("server-id",
@@ -292,9 +297,20 @@ public final class LobbyConfig {
                 config.getInt("vip.shop.duration-days",30)));
         this.vipShopInfoItem = readItem(config,"vip.shop.info-item","vip-info",true,4,
                 "BOOK",0,"&eVIP 账户",
-                defaultLore("&7点券余额：&f{balance}","&7当前生效：&f{current}","&7到期时间：&f{expires}",
-                        "&7全部授予：&f{grants}"));
+                defaultLore("&7点券余额：&e{balance}",
+                        "&7当前生效：&f{current}",
+                        "",
+                        "&9VIP &7剩余：&f{remaining_vip}",
+                        "&eVIP+ &7剩余：&f{remaining_vip_plus}",
+                        "&6SVIP &7剩余：&f{remaining_svip}",
+                        "&bSVIP+ &7剩余：&f{remaining_svip_plus}",
+                        "&eMVP &7剩余：&f{remaining_mvp}",
+                        "&6MVP+ &7剩余：&f{remaining_mvp_plus}",
+                        "",
+                        "&7购买状态：&f{purchasing}",
+                        "&8点击刷新"));
         loadVipTiers(config);
+        validateVipShopSlots();
 
         this.vipEnabled = config.getBoolean("vip.enabled",true);
         this.vipUseApi = config.getBoolean("vip.use-api",true);
@@ -322,6 +338,7 @@ public final class LobbyConfig {
     private void loadVipTiers(Config config) {
         this.vipTiers.clear();
         this.vipTiersBySlot.clear();
+        this.vipSwitchTiersBySlot.clear();
         Map<String,Object> rawTiers = config.getSection("vip.shop.tiers").asMap();
         for (Map.Entry<String,Object> entry : rawTiers.entrySet()) {
             if (entry.getKey() == null || !(entry.getValue() instanceof Map)) {
@@ -339,10 +356,30 @@ public final class LobbyConfig {
             String basePath = "vip.shop.tiers." + entry.getKey();
             String id = trim(config.getString(basePath + ".id","vip_" + level));
             long price = Math.max(1L,config.getLong(basePath + ".price-points",defaultVipPrice(level)));
-            LobbyMenuItem item = readItem(config,basePath,"vip-" + level,true,19 + level,
+            LobbyMenuItem item = readItem(config,basePath,"vip-" + level,true,18 + level,
                     "DIAMOND",0,"&bVIP " + level,new ArrayList<String>());
-            this.vipTiers.add(new VipTierDefinition(level,id,price,item));
-            this.vipTiersBySlot.put(Integer.valueOf(item.getSlot()),new VipTierDefinition(level,id,price,item));
+            LobbyMenuItem switchItem = readItem(config,basePath + ".switch-item","vip-switch-" + level,
+                    true,27 + level,"ENDER_PEARL",0,"&b切换 {tier}",new ArrayList<String>());
+            List<String> benefits = new ArrayList<String>();
+            List<String> configuredBenefits = config.getStringList(basePath + ".benefits");
+            for (int i = 0; i < configuredBenefits.size(); i++) {
+                String benefit = trim(configuredBenefits.get(i));
+                if (!benefit.isEmpty()) {
+                    benefits.add(benefit);
+                }
+            }
+            String defaultInherit = level <= 1
+                    ? "&7继承普通玩家（default）全部权限"
+                    : "&7继承上一级（{previous}）全部权限";
+            String inheritText = trim(config.getString(basePath + ".inherit-text",defaultInherit));
+            if (inheritText.isEmpty()) {
+                inheritText = defaultInherit;
+            }
+            VipTierDefinition tier = new VipTierDefinition(level,id,price,item,switchItem,
+                    benefits,inheritText);
+            this.vipTiers.add(tier);
+            this.vipTiersBySlot.put(Integer.valueOf(item.getSlot()),tier);
+            this.vipSwitchTiersBySlot.put(Integer.valueOf(switchItem.getSlot()),tier);
         }
         Collections.sort(this.vipTiers,new Comparator<VipTierDefinition>() {
             @Override
@@ -362,6 +399,40 @@ public final class LobbyConfig {
             case 6: return 268L;
             default: return 0L;
         }
+    }
+
+    private void validateVipShopSlots() {
+        Map<Integer,String> owners = new LinkedHashMap<Integer,String>();
+        addVipShopSlot(owners,vipShopInfoItem,"vip.shop.info-item");
+        addVipShopSlot(owners,"vip.shop.back",vipShopBackSlot);
+        for (VipTierDefinition tier : vipTiers) {
+            addVipShopSlot(owners,tier.getItem(),"vip.shop.tiers." + tier.getLevel());
+            addVipShopSlot(owners,tier.getSwitchItem(),
+                    "vip.shop.tiers." + tier.getLevel() + ".switch-item");
+        }
+    }
+
+    private void addVipShopSlot(Map<Integer,String> owners, LobbyMenuItem item, String label) {
+        if (item == null || !item.isEnabled()) {
+            return;
+        }
+        addVipShopSlot(owners,label,item.getSlot());
+    }
+
+    private void addVipShopSlot(Map<Integer,String> owners, String label, int slot) {
+        if (slot < 0 || slot >= vipShopSize) {
+            vipShopWarnings.add("VIP 页面入口 " + label + " 槽位 " + slot
+                    + " 不在 0-" + (vipShopSize - 1) + "，不会被渲染");
+            return;
+        }
+        Integer key = Integer.valueOf(slot);
+        String previous = owners.get(key);
+        if (previous != null) {
+            vipShopWarnings.add("VIP 页面槽位冲突：槽位 " + slot + " 同时配置了 "
+                    + previous + " 和 " + label);
+            return;
+        }
+        owners.put(key,label);
     }
 
     private void validateMainMenuSlots() {
@@ -918,6 +989,14 @@ public final class LobbyConfig {
 
     public VipTierDefinition getVipTierBySlot(int slot) {
         return vipTiersBySlot.get(Integer.valueOf(slot));
+    }
+
+    public VipTierDefinition getVipSwitchTierBySlot(int slot) {
+        return vipSwitchTiersBySlot.get(Integer.valueOf(slot));
+    }
+
+    public List<String> getVipShopWarnings() {
+        return Collections.unmodifiableList(vipShopWarnings);
     }
 
     public boolean isLobbySelectorEnabled() {

@@ -642,6 +642,8 @@ vip:
     duration-days: 30
 
     #账户信息物品
+    #显示点券余额、当前生效 VIP 和六档各自剩余时长（未生效等级余额冻结）
+    #支持占位符：{balance}、{current}、{current_level}、{remaining_vip}、{remaining_vip_plus}、{remaining_svip}、{remaining_svip_plus}、{remaining_mvp}、{remaining_mvp_plus}
     info-item:
       enabled: true
       slot: 4
@@ -649,69 +651,192 @@ vip:
       data: 0
       display-name: "&eVIP 账户"
       lore:
-        - "&7点券余额：&f{balance}"
+        - "&7点券余额：&e{balance}"
         - "&7当前生效：&f{current}"
-        - "&7到期时间：&f{expires}"
-        - "&7全部授予：&f{grants}"
+        - ""
+        - "&9VIP &7剩余：&f{remaining_vip}"
+        - "&eVIP+ &7剩余：&f{remaining_vip_plus}"
+        - "&6SVIP &7剩余：&f{remaining_svip}"
+        - "&bSVIP+ &7剩余：&f{remaining_svip_plus}"
+        - "&eMVP &7剩余：&f{remaining_mvp}"
+        - "&6MVP+ &7剩余：&f{remaining_mvp_plus}"
+        - ""
         - "&7购买状态：&f{purchasing}"
+        - "&7切换状态：&f{switching}"
+        - "&8点击刷新"
 
     #六档 VIP。等级编号与 MoBoxGame-VIP 的 1-6 档对应
+    #购买按钮内容由等级、价格、benefits 与 inherit-text 自动生成
+    #benefits 只填写当前实际已实现且可验证的特权；inherit-text 支持 {previous}
     #同一等级再次购买会续期；购买高级档不会撤销低级已付授予
+    #切换按钮位于购买按钮下一行，默认槽位 28-33
     tiers:
       1:
         id: "vip"
         enabled: true
-        slot: 20
+        slot: 19
         material: "IRON_INGOT"
         data: 0
         display-name: "&9VIP"
         price-points: 38
+        benefits:
+          - "&7解锁 VIP 专属头衔"
+          - "&7大厅登录信息显示 VIP 身份"
+        inherit-text: "&7继承普通玩家（default）全部权限"
+        #切换按钮支持 {remaining}、{current}、{current_level}、{cooldown}、{switch_cd}、{switch_status}、{switch_color}、{click_text}
+        switch-item:
+          enabled: true
+          slot: 28
+          material: "ENDER_PEARL"
+          data: 0
+          display-name: "&b切换为 {tier}"
+          lore:
+            - "&7该档剩余：&f{remaining}"
+            - "&7当前生效：&f{current}"
+            - "&7当前生效等级：&f{current_level}"
+            - "&7切换冷却：&f{cooldown}"
+            - "&7切换状态：{switch_color}{switch_status}"
+            - ""
+            - "{switch_color}{click_text}"
 
       2:
         id: "vip_plus"
         enabled: true
-        slot: 21
+        slot: 20
         material: "GOLD_INGOT"
         data: 0
         display-name: "&eVIP+"
         price-points: 68
+        benefits:
+          - "&7解锁 VIP+ 专属头衔"
+          - "&7大厅登录信息显示 VIP+ 身份"
+        inherit-text: "&7继承上一级（{previous}）全部权限"
+        switch-item:
+          enabled: true
+          slot: 29
+          material: "ENDER_PEARL"
+          data: 0
+          display-name: "&b切换为 {tier}"
+          lore:
+            - "&7该档剩余：&f{remaining}"
+            - "&7当前生效：&f{current}"
+            - "&7当前生效等级：&f{current_level}"
+            - "&7切换冷却：&f{cooldown}"
+            - "&7切换状态：{switch_color}{switch_status}"
+            - ""
+            - "{switch_color}{click_text}"
 
       3:
         id: "svip"
         enabled: true
-        slot: 22
+        slot: 21
         material: "DIAMOND"
         data: 0
         display-name: "&6SVIP"
         price-points: 138
+        benefits:
+          - "&7解锁 SVIP 专属头衔"
+          - "&7大厅登录信息显示 SVIP 身份"
+          - "&7大厅与未来生存大服公共飞行"
+        inherit-text: "&7继承上一级（{previous}）全部权限"
+        switch-item:
+          enabled: true
+          slot: 30
+          material: "ENDER_PEARL"
+          data: 0
+          display-name: "&b切换为 {tier}"
+          lore:
+            - "&7该档剩余：&f{remaining}"
+            - "&7当前生效：&f{current}"
+            - "&7当前生效等级：&f{current_level}"
+            - "&7切换冷却：&f{cooldown}"
+            - "&7切换状态：{switch_color}{switch_status}"
+            - ""
+            - "{switch_color}{click_text}"
 
       4:
         id: "svip_plus"
         enabled: true
-        slot: 23
+        slot: 22
         material: "EMERALD"
         data: 0
         display-name: "&bSVIP+"
         price-points: 168
+        benefits:
+          - "&7解锁 SVIP+ 专属头衔"
+          - "&7大厅登录信息显示 SVIP+ 身份"
+          - "&7Proxy 排队优先（VIP/普通独立 1:1 交替）"
+        inherit-text: "&7继承上一级（{previous}）全部权限"
+        switch-item:
+          enabled: true
+          slot: 31
+          material: "ENDER_PEARL"
+          data: 0
+          display-name: "&b切换为 {tier}"
+          lore:
+            - "&7该档剩余：&f{remaining}"
+            - "&7当前生效：&f{current}"
+            - "&7当前生效等级：&f{current_level}"
+            - "&7切换冷却：&f{cooldown}"
+            - "&7切换状态：{switch_color}{switch_status}"
+            - ""
+            - "{switch_color}{click_text}"
 
       5:
         id: "mvp"
         enabled: true
-        slot: 24
+        slot: 23
         material: "NETHER_STAR"
         data: 0
         display-name: "&eMVP"
         price-points: 238
+        benefits:
+          - "&7解锁 MVP 专属头衔"
+          - "&7大厅登录信息显示 MVP 身份"
+          - "&7猎人游戏角色偏好优先（比例配额内）"
+        inherit-text: "&7继承上一级（{previous}）全部权限"
+        switch-item:
+          enabled: true
+          slot: 32
+          material: "ENDER_PEARL"
+          data: 0
+          display-name: "&b切换为 {tier}"
+          lore:
+            - "&7该档剩余：&f{remaining}"
+            - "&7当前生效：&f{current}"
+            - "&7当前生效等级：&f{current_level}"
+            - "&7切换冷却：&f{cooldown}"
+            - "&7切换状态：{switch_color}{switch_status}"
+            - ""
+            - "{switch_color}{click_text}"
 
       6:
         id: "mvp_plus"
         enabled: true
-        slot: 25
+        slot: 24
         material: "BEACON"
         data: 0
         display-name: "&6MVP+"
         price-points: 268
-
+        benefits:
+          - "&7解锁 MVP+ 专属头衔"
+          - "&7大厅登录信息显示 MVP+ 身份"
+          - "&7满房加入资格"
+        inherit-text: "&7继承上一级（{previous}）全部权限"
+        switch-item:
+          enabled: true
+          slot: 33
+          material: "ENDER_PEARL"
+          data: 0
+          display-name: "&b切换为 {tier}"
+          lore:
+            - "&7该档剩余：&f{remaining}"
+            - "&7当前生效：&f{current}"
+            - "&7当前生效等级：&f{current_level}"
+            - "&7切换冷却：&f{cooldown}"
+            - "&7切换状态：{switch_color}{switch_status}"
+            - ""
+            - "{switch_color}{click_text}"
 #Level 可选接入
 #后续 MoBoxGame-Level 可通过 Bukkit ServicesManager 注册 LobbyLevelProvider
 level:

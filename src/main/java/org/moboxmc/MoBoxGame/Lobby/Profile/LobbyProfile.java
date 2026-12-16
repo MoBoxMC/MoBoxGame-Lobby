@@ -15,7 +15,6 @@ public final class LobbyProfile {
     private boolean vipActive;
     private String vipLabel;
     private int vipLevel;
-    private long vipExpiresAt;
     private long updatedAt;
 
     public LobbyProfile(UUID uuid, String playerName) {
@@ -93,13 +92,6 @@ public final class LobbyProfile {
         this.vipLevel = vipLevel;
     }
 
-    public long getVipExpiresAt() {
-        return vipExpiresAt;
-    }
-
-    public void setVipExpiresAt(long vipExpiresAt) {
-        this.vipExpiresAt = vipExpiresAt;
-    }
 
     public long getUpdatedAt() {
         return updatedAt;
