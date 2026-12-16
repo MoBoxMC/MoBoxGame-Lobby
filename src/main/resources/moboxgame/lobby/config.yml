@@ -237,19 +237,6 @@ npcs:
       z: -38.0
       match-radius: 1.8
 
-    main_bedwars:
-      entity-type: "VILLAGER"
-      custom-name: "§e起床战争"
-      display-name: "起床战争"
-      command: "queue bedwars"
-      permission: ""
-      enabled: true
-      world: ""
-      x: 12.0
-      y: 100.5
-      z: -38.0
-      match-radius: 1.8
-
     village_wood:
       entity-type: "VILLAGER"
       custom-name: "§6木屋村"
@@ -432,17 +419,6 @@ lobby:
         - "&7查看正在运行或等待中的房间"
         - "&8点击打开观战菜单"
 
-    #返回大厅物品
-    return-lobby:
-      enabled: true
-      slot: 6
-      material: "WATCH"
-      data: 0
-      display-name: "&a返回大厅"
-      lore:
-        - "&7回到大厅出生点"
-        - "&8点击发送回大厅请求"
-
 #房间列表与刷新
 rooms:
   #定时向 Proxy 请求房间快照的间隔，单位秒
@@ -460,6 +436,8 @@ rooms:
 
 #菜单配置
 menu:
+  #主菜单第六行固定布局：观战 45、VIP 49、选择大厅 53
+  #主菜单与快捷栏不再注册“返回大厅”物品；启动/重载会检查主菜单槽位越界与冲突
   #游戏选择菜单大小，必须是 9 的倍数
   main-size: 54
 
@@ -469,15 +447,15 @@ menu:
   #观战菜单大小，必须是 9 的倍数
   spectator-size: 54
 
-  #主菜单 VIP 入口，默认 31 格，避开游戏和第六行动作入口
+  #主菜单 VIP 入口，默认位于第六行中间 49 格
   vip-entry:
     enabled: true
-    slot: 31
+    slot: 49
     material: "DIAMOND"
     data: 0
     display-name: "&bVIP 会员"
     lore:
-      - "&7查看 VIP 等级、点券价格与到期时间"
+      - "&7查看当前生效 VIP、剩余时长与点券价格"
       - "&8点击打开 VIP 页面"
 
   #我的大厅资料菜单
@@ -491,7 +469,8 @@ menu:
     #返回游戏选择按钮槽位
     back-slot: 22
 
-  #主菜单第六行动作入口
+  #主菜单第六行固定动作入口
+  #观战入口固定第六行左侧；VIP 入口和选择大厅按钮分别由 vip-entry、lobby-selector 配置
   #大厅快捷栏物品仍由 lobby.inventory 独立配置，不受这里影响
   main-items:
     #观战入口固定第六行左侧
@@ -505,23 +484,12 @@ menu:
         - "&7查看正在运行或等待中的房间"
         - "&8点击打开观战菜单"
 
-    #返回大厅固定第六行右侧
-    return-lobby:
-      enabled: true
-      slot: 53
-      material: "WATCH"
-      data: 0
-      display-name: "&a返回大厅"
-      lore:
-        - "&7回到大厅出生点"
-        - "&8点击发送回大厅请求"
-
   #选择大厅按钮与大厅列表
-  #按钮默认位于第六行中间 49 格
+  #按钮默认位于第六行右侧 53 格
   #servers 必须只填写 Proxy 中的大厅服务器名，不要填写游戏服或登录服
   lobby-selector:
     enabled: true
-    slot: 49
+    slot: 53
     material: "NETHER_STAR"
     data: 0
     display-name: "&b选择大厅"
@@ -594,23 +562,6 @@ menu:
       spectate-enabled: true
       lore:
         - "&7版本：&f最新版"
-        - "&7可加入房间：&a{joinable_rooms}&7/&f{total_rooms}"
-        - "&7排队人数：&e{queue_count}"
-        - ""
-        - "&a左键加入队列"
-        - "&b右键查看房间"
-
-    bedwars:
-      enabled: true
-      slot: 15
-      material: "BED"
-      data: 0
-      display-name: "&b起床战争"
-      queue-enabled: true
-      queue-permission: "moboxgame.lobby.queue.bedwars"
-      spectate-enabled: true
-      lore:
-        - "&7版本：&f1.8.8"
         - "&7可加入房间：&a{joinable_rooms}&7/&f{total_rooms}"
         - "&7排队人数：&e{queue_count}"
         - ""

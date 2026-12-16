@@ -377,6 +377,9 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         for (String warning : config.getHotbarWarnings()) {
             logWarn(warning);
         }
+        for (String warning : config.getMainMenuWarnings()) {
+            logWarn(warning);
+        }
     }
 
     private void logError(String message, Throwable throwable) {

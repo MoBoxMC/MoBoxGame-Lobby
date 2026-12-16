@@ -99,11 +99,10 @@ public final class MenuService {
             Map<String,Object> placeholders = gamePlaceholders(game,player);
             inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders));
         }
+        //第六行固定入口最后绘制：观战 45、VIP 49、选择大厅 53
         putMainItem(inventory,snapshot.getVipEntryItem(),itemPlaceholders);
-        //第六行动作入口最后绘制，保证固定布局不会被游戏入口配置意外覆盖
         putMainItem(inventory,snapshot.getMainSpectatorItem(),itemPlaceholders);
         putMainItem(inventory,snapshot.getMainLobbySelectorItem(),itemPlaceholders);
-        putMainItem(inventory,snapshot.getMainReturnLobbyItem(),itemPlaceholders);
         player.openInventory(inventory);
     }
 
@@ -412,11 +411,6 @@ public final class MenuService {
         }
         if (matchesMain(snapshot.getMainSpectatorItem(),slot)) {
             openSpectate(player,null);
-            return;
-        }
-        if (matchesMain(snapshot.getMainReturnLobbyItem(),slot)) {
-            player.closeInventory();
-            sessionService.returnToSpawn(player,true);
             return;
         }
         if (matchesMain(snapshot.getVipEntryItem(),slot)) {

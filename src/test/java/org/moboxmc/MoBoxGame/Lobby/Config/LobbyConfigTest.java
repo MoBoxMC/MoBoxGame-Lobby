@@ -14,6 +14,7 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class LobbyConfigTest {
@@ -30,17 +31,18 @@ public class LobbyConfigTest {
         assertEquals(6000,config.getFixedTime());
         assertFalse(config.isDisableWeatherCycle());
         assertFalse(config.isClearWeather());
-        assertEquals(5,config.getGames().size());
-        assertNotNull(config.getGame("bedwars"));
-        assertEquals(15,config.getGame("bedwars").getMenuItem().getSlot());
+        assertEquals(4,config.getGames().size());
+        assertNull(config.getGame("bedwars"));
         assertEquals(54,config.getMainMenuSize());
         assertEquals(54,config.getRoomMenuSize());
         assertEquals(45,config.getMainSpectatorItem().getSlot());
-        assertEquals(49,config.getMainLobbySelectorItem().getSlot());
-        assertEquals(53,config.getMainReturnLobbyItem().getSlot());
+        assertEquals(49,config.getVipEntryItem().getSlot());
+        assertEquals(53,config.getMainLobbySelectorItem().getSlot());
         assertEquals(2,config.getInventoryItem("spectator").getSlot());
-        assertEquals(6,config.getInventoryItem("return-lobby").getSlot());
-        assertEquals(31,config.getVipEntryItem().getSlot());
+        assertNull(config.getInventoryItem("return-lobby"));
+        assertTrue(config.getMainMenuWarnings().isEmpty());
+        assertEquals("&7查看当前生效 VIP、剩余时长与点券价格",config.getVipEntryItem().getLore().get(0));
+        assertFalse(config.getVipEntryItem().getLore().contains("到期时间"));
         assertTrue(config.isVipShopEnabled());
         assertEquals(54,config.getVipShopSize());
         assertEquals(49,config.getVipShopBackSlot());
@@ -104,7 +106,8 @@ public class LobbyConfigTest {
         assertTrue(config.isNpcsEnabled());
         assertTrue(config.isNpcCancelTrade());
         assertEquals(1000L,config.getNpcCooldownMillis());
-        assertEquals(8,config.getNpcs().size());
+        assertEquals(7,config.getNpcs().size());
+        assertNull(findNpc(config,"main_bedwars"));
         assertEquals("queue survival",findNpc(config,"main_survival").getCommand());
         assertEquals("",findNpc(config,"village_wood").getCommand());
         assertEquals(1.8D,findNpc(config,"main_survival").getMatchRadius(),0.0001D);
@@ -270,7 +273,8 @@ public class LobbyConfigTest {
         Map<String,Object> lobby = new LinkedHashMap<String,Object>();
         Map<String,Object> inventory = new LinkedHashMap<String,Object>();
         inventory.put("spectator",itemConfig(18));
-        inventory.put("return-lobby",itemConfig(26));
+        inventory.put("leave-queue",itemConfig(26));
+        inventory.put("return-lobby",itemConfig(6));
         lobby.put("inventory",inventory);
         root.put("lobby",lobby);
         Map<String,Object> hide = new LinkedHashMap<String,Object>();
@@ -283,9 +287,67 @@ public class LobbyConfigTest {
         config.reload(new MapConfig(root));
 
         assertEquals(2,config.getInventoryItem("spectator").getSlot());
-        assertEquals(6,config.getInventoryItem("return-lobby").getSlot());
+        assertEquals(8,config.getInventoryItem("leave-queue").getSlot());
+        assertNull(config.getInventoryItem("return-lobby"));
         assertEquals(7,config.getHideItem().getSlot());
         assertEquals(3,config.getHotbarWarnings().size());
+    }
+
+    @Test
+    public void ignoresRemovedReturnLobbyEntriesAndDetectsMainMenuSlotConflicts() {
+        Map<String,Object> root = new LinkedHashMap<String,Object>();
+        Map<String,Object> menu = new LinkedHashMap<String,Object>();
+        Map<String,Object> mainItems = new LinkedHashMap<String,Object>();
+        Map<String,Object> spectator = new LinkedHashMap<String,Object>();
+        spectator.put("slot",Integer.valueOf(45));
+        mainItems.put("spectator",spectator);
+        Map<String,Object> removedMainReturn = new LinkedHashMap<String,Object>();
+        removedMainReturn.put("slot",Integer.valueOf(53));
+        mainItems.put("return-lobby",removedMainReturn);
+        menu.put("main-items",mainItems);
+        Map<String,Object> vipEntry = new LinkedHashMap<String,Object>();
+        vipEntry.put("slot",Integer.valueOf(49));
+        menu.put("vip-entry",vipEntry);
+        Map<String,Object> selector = new LinkedHashMap<String,Object>();
+        selector.put("slot",Integer.valueOf(53));
+        menu.put("lobby-selector",selector);
+        root.put("menu",menu);
+        Map<String,Object> lobby = new LinkedHashMap<String,Object>();
+        Map<String,Object> inventory = new LinkedHashMap<String,Object>();
+        inventory.put("return-lobby",itemConfig(6));
+        lobby.put("inventory",inventory);
+        root.put("lobby",lobby);
+
+        LobbyConfig config = new LobbyConfig();
+        config.reload(new MapConfig(root));
+
+        assertNull(config.getInventoryItem("return-lobby"));
+        assertEquals(45,config.getMainSpectatorItem().getSlot());
+        assertEquals(49,config.getVipEntryItem().getSlot());
+        assertEquals(53,config.getMainLobbySelectorItem().getSlot());
+        assertTrue(config.getMainMenuWarnings().isEmpty());
+
+        Map<String,Object> conflictRoot = new LinkedHashMap<String,Object>();
+        Map<String,Object> conflictMenu = new LinkedHashMap<String,Object>();
+        Map<String,Object> conflictMainItems = new LinkedHashMap<String,Object>();
+        Map<String,Object> conflictSpectator = new LinkedHashMap<String,Object>();
+        conflictSpectator.put("slot",Integer.valueOf(49));
+        conflictMainItems.put("spectator",conflictSpectator);
+        conflictMenu.put("main-items",conflictMainItems);
+        Map<String,Object> conflictVip = new LinkedHashMap<String,Object>();
+        conflictVip.put("slot",Integer.valueOf(49));
+        conflictMenu.put("vip-entry",conflictVip);
+        Map<String,Object> conflictSelector = new LinkedHashMap<String,Object>();
+        conflictSelector.put("slot",Integer.valueOf(53));
+        conflictMenu.put("lobby-selector",conflictSelector);
+        conflictRoot.put("menu",conflictMenu);
+
+        LobbyConfig conflicted = new LobbyConfig();
+        conflicted.reload(new MapConfig(conflictRoot));
+
+        assertEquals(1,conflicted.getMainMenuWarnings().size());
+        assertTrue(conflicted.getMainMenuWarnings().get(0).contains("主菜单槽位冲突"));
+        assertTrue(conflicted.getMainMenuWarnings().get(0).contains("49"));
     }
 
     private Map<String,Object> itemConfig(int slot) {

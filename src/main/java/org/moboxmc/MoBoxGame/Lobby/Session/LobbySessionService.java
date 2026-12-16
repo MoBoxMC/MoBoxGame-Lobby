@@ -81,7 +81,7 @@ public final class LobbySessionService {
         }
         LobbyConfig snapshot = this.config;
         Map<String,Object> placeholders = itemPlaceholders(player);
-        String[] itemIds = new String[] { "game-menu", "player-info", "leave-queue", "spectator", "return-lobby" };
+        String[] itemIds = new String[] { "game-menu", "player-info", "leave-queue", "spectator" };
         for (int i = 0; i < itemIds.length; i++) {
             LobbyMenuItem item = snapshot.getInventoryItem(itemIds[i]);
             if (item == null || !item.isEnabled()) {

@@ -78,9 +78,9 @@ public class QueueStateStoreTest {
     @Test
     public void updatesConfirmedEntryStatusFromProxy() {
         QueueStateStore store = new QueueStateStore();
-        store.confirmQueued(PLAYER,"bedwars",5,15000L);
+        store.confirmQueued(PLAYER,"test-game",5,15000L);
 
-        QueueEntry entry = store.updateEntryStatus(PLAYER,"bedwars","RESERVED",1,3000L);
+        QueueEntry entry = store.updateEntryStatus(PLAYER,"test-game","RESERVED",1,3000L);
 
         assertNotNull(entry);
         assertEquals("RESERVED",entry.getStatus());

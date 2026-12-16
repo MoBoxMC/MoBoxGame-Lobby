@@ -68,9 +68,6 @@ permissions:
   moboxgame.lobby.queue.deathswap:
     description: 允许加入死亡交换队列
     default: true
-  moboxgame.lobby.queue.bedwars:
-    description: 允许加入起床战争队列
-    default: true
   moboxgame.lobby.queue.survival:
     description: 为生存服务器入口预留的排队权限
     default: false

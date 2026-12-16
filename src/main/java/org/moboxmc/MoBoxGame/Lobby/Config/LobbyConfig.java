@@ -88,7 +88,7 @@ public final class LobbyConfig {
     private LobbyMenuItem roomItem;
     private LobbyMenuItem mainSpectatorItem;
     private LobbyMenuItem mainLobbySelectorItem;
-    private LobbyMenuItem mainReturnLobbyItem;
+
     private LobbyMenuItem vipEntryItem;
     private boolean vipShopEnabled;
     private int vipShopSize;
@@ -105,6 +105,7 @@ public final class LobbyConfig {
     private int lobbySelectorBackSlot;
     private final List<String> lobbySelectorServers;
     private final List<String> hotbarWarnings;
+    private final List<String> mainMenuWarnings;
 
     private final Map<String,LobbyMenuItem> inventoryItems;
     private final List<GameDefinition> games;
@@ -130,6 +131,7 @@ public final class LobbyConfig {
         this.joinMessageGroups = new ArrayList<JoinMessageDefinition>();
         this.lobbySelectorServers = new ArrayList<String>();
         this.hotbarWarnings = new ArrayList<String>();
+        this.mainMenuWarnings = new ArrayList<String>();
         this.vipTiers = new ArrayList<VipTierDefinition>();
         this.vipTiersBySlot = new LinkedHashMap<Integer,VipTierDefinition>();
     }
@@ -141,6 +143,7 @@ public final class LobbyConfig {
      */
     public void reload(Config config) {
         this.hotbarWarnings.clear();
+        this.mainMenuWarnings.clear();
         this.configVersion = config.getInt("config-version",config.getInt("configVersion",1));
         this.debug = config.getBoolean("debug",false);
         this.serverId = normalizeServerId(config.getString("server-id",
@@ -245,12 +248,10 @@ public final class LobbyConfig {
         this.mainSpectatorItem = readItem(config,"menu.main-items.spectator","main-spectator",true,45,
                 "EYE_OF_ENDER",0,"&d观战入口",
                 defaultLore("&7查看正在运行或等待中的房间","&8点击打开观战菜单"));
-        this.mainLobbySelectorItem = readItem(config,"menu.lobby-selector","lobby-selector",true,49,
+        this.mainLobbySelectorItem = readItem(config,"menu.lobby-selector","lobby-selector",true,53,
                 "NETHER_STAR",0,"&b选择大厅",
                 defaultLore("&7切换到其他大厅服务器","&8点击打开大厅列表"));
-        this.mainReturnLobbyItem = readItem(config,"menu.main-items.return-lobby","main-return-lobby",true,53,
-                "WATCH",0,"&a返回大厅",
-                defaultLore("&7回到大厅出生点","&8点击发送回大厅请求"));
+
         this.lobbySelectorEnabled = config.getBoolean("menu.lobby-selector.enabled",true);
         this.lobbySelectorPermission = trim(config.getString("menu.lobby-selector.permission",
                 LobbyPermissions.SWITCH));
@@ -273,14 +274,14 @@ public final class LobbyConfig {
                 true,8,"BED",0,"&c离开队列",defaultLore("&7点击离开当前队列")));
         this.inventoryItems.put("spectator",readItem(config,"lobby.inventory.spectator","spectator",
                 true,2,"EYE_OF_ENDER",0,"&d观战入口",defaultLore("&7点击打开观战菜单")));
-        this.inventoryItems.put("return-lobby",readItem(config,"lobby.inventory.return-lobby","return-lobby",
-                true,6,"WATCH",0,"&a返回大厅",defaultLore("&7点击返回大厅出生点")));
+
         validateHotbarSlots();
 
         loadGames(config);
-        this.vipEntryItem = readItem(config,"menu.vip-entry","vip-entry",true,31,
+        this.vipEntryItem = readItem(config,"menu.vip-entry","vip-entry",true,49,
                 "DIAMOND",0,"&bVIP 会员",
-                defaultLore("&7查看 VIP 等级、点券价格与到期时间","&8点击打开 VIP 页面"));
+                defaultLore("&7查看当前生效 VIP、剩余时长与点券价格","&8点击打开 VIP 页面"));
+        validateMainMenuSlots();
         this.vipShopEnabled = config.getBoolean("vip.shop.enabled",true);
         this.vipShopSize = normalizeMenuSize(config.getInt("vip.shop.size",54),54);
         this.vipShopBackSlot = Math.max(0,Math.min(this.vipShopSize - 1,
@@ -363,11 +364,42 @@ public final class LobbyConfig {
         }
     }
 
+    private void validateMainMenuSlots() {
+        Map<Integer,String> owners = new LinkedHashMap<Integer,String>();
+        addMainMenuSlot(owners,mainSpectatorItem,"menu.main-items.spectator");
+        addMainMenuSlot(owners,vipEntryItem,"menu.vip-entry");
+        addMainMenuSlot(owners,mainLobbySelectorItem,"menu.lobby-selector");
+        for (GameDefinition game : games) {
+            if (game != null) {
+                addMainMenuSlot(owners,game.getMenuItem(),"menu.games." + game.getGameId());
+            }
+        }
+    }
+
+    private void addMainMenuSlot(Map<Integer,String> owners, LobbyMenuItem item, String label) {
+        if (item == null || !item.isEnabled()) {
+            return;
+        }
+        int slot = item.getSlot();
+        if (slot < 0 || slot >= mainMenuSize) {
+            mainMenuWarnings.add("主菜单入口 " + label + " 槽位 " + slot
+                    + " 不在 0-" + (mainMenuSize - 1) + "，不会被渲染");
+            return;
+        }
+        Integer key = Integer.valueOf(slot);
+        String previous = owners.get(key);
+        if (previous != null) {
+            mainMenuWarnings.add("主菜单槽位冲突：槽位 " + slot + " 同时配置了 "
+                    + previous + " 和 " + label);
+            return;
+        }
+        owners.put(key,label);
+    }
+
     private void validateHotbarSlots() {
         validateHotbarItem("game-menu",0);
         validateHotbarItem("spectator",2);
         validateHotbarItem("player-info",4);
-        validateHotbarItem("return-lobby",6);
         validateHotbarItem("leave-queue",8);
         if (hideItem != null && !isHotbarSlot(hideItem.getSlot())) {
             hotbarWarnings.add("大厅快捷栏物品 hide-players 槽位 " + hideItem.getSlot()
@@ -828,6 +860,10 @@ public final class LobbyConfig {
         return Collections.unmodifiableList(hotbarWarnings);
     }
 
+    public List<String> getMainMenuWarnings() {
+        return Collections.unmodifiableList(mainMenuWarnings);
+    }
+
     public int getBackSlot() {
         return backSlot;
     }
@@ -846,10 +882,6 @@ public final class LobbyConfig {
 
     public LobbyMenuItem getMainLobbySelectorItem() {
         return mainLobbySelectorItem;
-    }
-
-    public LobbyMenuItem getMainReturnLobbyItem() {
-        return mainReturnLobbyItem;
     }
 
     public LobbyMenuItem getVipEntryItem() {

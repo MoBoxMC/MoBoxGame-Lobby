@@ -223,9 +223,6 @@ public final class LobbyPlayerListener implements Listener {
         } else if (matches(snapshot,"spectator",slot)) {
             event.setCancelled(true);
             menuService.openSpectate(player,null);
-        } else if (matches(snapshot,"return-lobby",slot)) {
-            event.setCancelled(true);
-            sessionService.returnToSpawn(player,true);
         } else if (matchesHideItem(snapshot,slot)) {
             event.setCancelled(true);
             toggleVisibility(player,snapshot);
