@@ -531,7 +531,7 @@ public class LobbyConfigTest {
 
         assertEquals("org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby",
                 descriptor.getString("main",""));
-        assertEquals("0.2.0",descriptor.getString("version",""));
+        assertEquals("0.2.1",descriptor.getString("version",""));
         assertTrue(descriptor.getStringList("depend").contains("MoBoxGame-Lib"));
         assertTrue(descriptor.getStringList("softdepend").contains("MoBoxGame-Menu"));
         assertTrue(descriptor.getStringList("softdepend").contains("MoBoxGame-Points"));
