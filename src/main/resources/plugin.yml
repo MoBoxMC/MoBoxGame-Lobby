@@ -1,5 +1,5 @@
 name: MoBoxGame-Lobby
-version: 0.2.1
+version: 0.3.1
 main: org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby
 description: MoBoxGame Spigot 1.8.8 大厅交互插件
 author: MoBoxMC
