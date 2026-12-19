@@ -3,13 +3,10 @@ package org.moboxmc.MoBoxGame.Lobby.Menu;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
-import org.moboxmc.MoBoxGame.Lib.Message.ColorCode;
 import org.moboxmc.MoBoxGame.Lib.API.LibApi;
 import org.moboxmc.MoBoxGame.Lib.Message.MessageService;
+import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload;
 import org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomSummary;
 import org.moboxmc.MoBoxGame.Lobby.API.LobbyPermissions;
 import org.moboxmc.MoBoxGame.Lobby.Config.GameDefinition;
@@ -28,17 +25,41 @@ import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopService;
 import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopSnapshot;
 import org.moboxmc.MoBoxGame.Lobby.Shop.VipShopText;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
-import org.moboxmc.MoBoxGame.Lobby.Util.MaterialUtil;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 大厅菜单绘制与点击路由。
+ * 大厅菜单门面与业务快照服务。
+ *
+ * 本类不直接引用 MoBoxGame-Menu 类型，通过反射加载 LobbyMenuAdapter，确保
+ * Menu 插件缺失或 API 不兼容时大厅其余功能仍可启用。所有 Inventory、事件保护、
+ * 会话、分页、返回栈和材质适配均委托 Menu 插件。
  */
-public final class MenuService {
+public final class MenuService implements LobbyMenuView {
+    private static final String MENU_API_CLASS = "org.moboxmc.MoBoxGame.Menu.API.MenuApi";
+    private static final String MENU_ADAPTER_CLASS =
+            "org.moboxmc.MoBoxGame.Lobby.Menu.LobbyMenuAdapter";
+    private static final String MENU_PROVIDER_CLASS =
+            "org.moboxmc.MoBoxGame.Menu.API.MenuProvider";
+    private static final String[] MENU_REQUIRED_CLASSES = new String[] {
+            MENU_PROVIDER_CLASS,
+            "org.moboxmc.MoBoxGame.Menu.API.MenuContext",
+            "org.moboxmc.MoBoxGame.Menu.API.MenuCanvas",
+            "org.moboxmc.MoBoxGame.Menu.API.IconSpec",
+            "org.moboxmc.MoBoxGame.Menu.API.MenuAction",
+            "org.moboxmc.MoBoxGame.Menu.API.MenuActionHandler",
+            "org.moboxmc.MoBoxGame.Menu.API.MenuClick",
+            "org.moboxmc.MoBoxGame.Menu.API.Pagination"
+    };
+
+    private final Plugin plugin;
     private final LibApi lib;
     private final MessageService messages;
     private final NetworkService network;
@@ -50,11 +71,14 @@ public final class MenuService {
     private final ProxyServerSwitchService serverSwitchService;
     private volatile LobbyConfig config;
     private volatile long lastOpenMenuRefreshAt;
+    private volatile LobbyMenuHandle menuHandle;
+    private volatile boolean warnedUnavailable;
 
     public MenuService(LibApi lib, MessageService messages, NetworkService network, RoomCache roomCache,
                        RoomService roomService, QueueService queueService,
                        LobbySessionService sessionService, VipShopService vipShopService,
                        Plugin plugin, LobbyConfig config) {
+        this.plugin = plugin;
         this.lib = lib;
         this.messages = messages;
         this.network = network;
@@ -68,377 +92,689 @@ public final class MenuService {
         this.lastOpenMenuRefreshAt = 0L;
     }
 
-    public void reload(LobbyConfig newConfig) {
-        this.config = newConfig;
-        serverSwitchService.reload(newConfig);
-    }
-
-    public void openMain(Player player) {
-        if (player == null || !player.isOnline()) {
+    public synchronized void initialize() {
+        if (menuHandle != null && menuHandle.isAvailable()) {
             return;
         }
-        LobbyConfig snapshot = this.config;
-        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.MAIN,null);
-        Inventory inventory = Bukkit.createInventory(holder,snapshot.getMainMenuSize(),
-                ColorCode.translate(LobbyText.plain(messages,"menu.title-main")));
-        holder.setInventory(inventory);
-        fill(inventory,snapshot);
+        LobbyMenuHandle loaded = loadHandle();
+        if (loaded == null || !loaded.register()) {
+            if (loaded != null) {
+                loaded.shutdown();
+            }
+            menuHandle = null;
+            return;
+        }
+        menuHandle = loaded;
+    }
 
+    public synchronized void reload(LobbyConfig newConfig) {
+        this.config = newConfig;
+        serverSwitchService.reload(newConfig);
+        LobbyMenuHandle current = menuHandle;
+        if (current != null) {
+            current.reload();
+            if (current.isAvailable()) {
+                return;
+            }
+            current.shutdown();
+            menuHandle = null;
+        }
+        initialize();
+    }
+
+    public synchronized void shutdown() {
+        LobbyMenuHandle current = menuHandle;
+        menuHandle = null;
+        if (current != null) {
+            current.shutdown();
+        }
+    }
+
+    public boolean isMenuAvailable() {
+        LobbyMenuHandle current = menuHandle;
+        return current != null && current.isAvailable();
+    }
+
+    public boolean openMain(Player player) {
+        return openMenu(player,LobbyMenuIds.MAIN,Collections.<String,Object>emptyMap());
+    }
+
+    public boolean openProfile(Player player) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        LobbyMenuItem item = config.getInventoryItem("player-info");
+        if (item == null || !item.isEnabled()) {
+            return false;
+        }
+        return openMenu(player,LobbyMenuIds.PROFILE,Collections.<String,Object>emptyMap());
+    }
+
+    public boolean openVipShop(Player player) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        LobbyConfig snapshot = config;
+        if (!snapshot.isVipShopEnabled()) {
+            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.disabled"));
+            return false;
+        }
+        if (!player.hasPermission(LobbyPermissions.USE)) {
+            player.sendMessage(LobbyText.prefixed(messages,"general.no-permission"));
+            return false;
+        }
+        return openMenu(player,LobbyMenuIds.VIP,Collections.<String,Object>emptyMap());
+    }
+
+    public boolean openLobbySelector(Player player) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        LobbyConfig snapshot = config;
+        if (!snapshot.isLobbySelectorEnabled()) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.lobby-selector-disabled"));
+            return false;
+        }
+        if (!player.hasPermission(snapshot.getLobbySelectorPermission())) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-no-permission"));
+            return false;
+        }
+        if (snapshot.getLobbySelectorServers().isEmpty()) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.lobby-selector-empty"));
+            return false;
+        }
+        return openMenu(player,LobbyMenuIds.LOBBY_SELECTOR,Collections.<String,Object>emptyMap());
+    }
+
+    public boolean openRooms(Player player, String gameId) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        GameDefinition game = config.getGame(gameId);
+        if (game == null) {
+            player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
+            return false;
+        }
+        roomService.request(player,gameId);
+        return openMenu(player,LobbyMenuIds.ROOMS,gameContext(gameId));
+    }
+
+    public boolean openSpectate(Player player, String gameId) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        if (!player.hasPermission(LobbyPermissions.SPECTATE)) {
+            player.sendMessage(LobbyText.prefixed(messages,"spectate.no-permission"));
+            return false;
+        }
+        if (gameId != null) {
+            GameDefinition game = config.getGame(gameId);
+            if (game == null) {
+                player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
+                return false;
+            }
+            if (!game.isSpectateEnabled()) {
+                player.sendMessage(LobbyText.prefixed(messages,"spectate.no-spectate-room"));
+                return false;
+            }
+            roomService.request(player,gameId);
+        } else {
+            roomService.requestAll(player);
+        }
+        return openMenu(player,LobbyMenuIds.SPECTATE,
+                gameId == null ? Collections.<String,Object>emptyMap() : gameContext(gameId));
+    }
+
+    public void refreshOpenMenus() {
+        if (!config.isRoomRefreshOpenMenus()) {
+            return;
+        }
+        LobbyMenuHandle current = menuHandle;
+        if (current == null || !current.isAvailable()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastOpenMenuRefreshAt < 750L) {
+            return;
+        }
+        lastOpenMenuRefreshAt = now;
+        Collection<? extends Player> online = Bukkit.getOnlinePlayers();
+        for (Player player : online) {
+            if (current.isOpen(player,LobbyMenuIds.ROOMS)
+                    || current.isOpen(player,LobbyMenuIds.SPECTATE)) {
+                current.refresh(player);
+            }
+        }
+    }
+
+    private boolean openMenu(Player player, String menuId, Map<String,Object> context) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        LobbyMenuHandle current = menuHandle;
+        if (current == null || !current.isAvailable()) {
+            warnUnavailable();
+            player.sendMessage(LobbyText.prefixed(messages,"menu.unavailable"));
+            return false;
+        }
+        boolean opened = current.open(player,menuId,context);
+        if (!opened) {
+            lib.getPlatform().getLogger().warn("大厅菜单打开失败：player=" + player.getName()
+                    + "，menu=" + menuId);
+        }
+        return opened;
+    }
+
+    private LobbyMenuHandle loadHandle() {
+        try {
+            Plugin menuPlugin = Bukkit.getPluginManager().getPlugin("MoBoxGame-Menu");
+            if (menuPlugin == null || !menuPlugin.isEnabled()) {
+                warn("MoBoxGame-Menu 未安装或未启用，大厅箱子菜单已禁用；快捷栏、命令、NPC 与队列仍可使用");
+                return null;
+            }
+            ClassLoader menuLoader = menuPlugin.getClass().getClassLoader();
+            Class<?> apiClass = Class.forName(MENU_API_CLASS,true,menuLoader);
+            validateApi(apiClass,menuLoader);
+            Object menuApi = Bukkit.getServicesManager().load(apiClass);
+            if (menuApi == null) {
+                warn("MoBoxGame-Menu 未注册 MenuApi，大厅箱子菜单已禁用");
+                return null;
+            }
+            Class<?> adapterClass = Class.forName(MENU_ADAPTER_CLASS,true,
+                    MenuService.class.getClassLoader());
+            Constructor<?> constructor = adapterClass.getConstructor(Plugin.class,
+                    LobbyMenuView.class,apiClass,org.moboxmc.MoBoxGame.Lib.Platform.LibLogger.class);
+            Object adapter = constructor.newInstance(plugin,this,menuApi,
+                    lib.getPlatform().getLogger());
+            if (!(adapter instanceof LobbyMenuHandle)) {
+                warn("MoBoxGame-Menu 适配器类型不兼容，大厅箱子菜单已禁用");
+                return null;
+            }
+            return (LobbyMenuHandle) adapter;
+        } catch (ClassNotFoundException e) {
+            warn("未找到 MoBoxGame-Menu API，大厅箱子菜单已禁用；快捷栏、命令、NPC 与队列仍可使用");
+            return null;
+        } catch (LinkageError e) {
+            error("MoBoxGame-Menu API 链接不兼容，大厅箱子菜单已禁用",e);
+            return null;
+        } catch (ReflectiveOperationException e) {
+            error("MoBoxGame-Menu API 不兼容，大厅箱子菜单已禁用",e);
+            return null;
+        } catch (RuntimeException e) {
+            error("MoBoxGame-Menu 适配初始化失败，大厅箱子菜单已禁用",e);
+            return null;
+        }
+    }
+
+    private void validateApi(Class<?> apiClass, ClassLoader loader) throws ReflectiveOperationException {
+        for (int i = 0; i < MENU_REQUIRED_CLASSES.length; i++) {
+            Class.forName(MENU_REQUIRED_CLASSES[i],false,loader);
+        }
+        Class<?> providerClass = Class.forName(MENU_PROVIDER_CLASS,false,loader);
+        apiClass.getMethod("register",Plugin.class,providerClass);
+        apiClass.getMethod("unregister",Plugin.class,String.class);
+        apiClass.getMethod("open",Player.class,String.class,Map.class);
+        apiClass.getMethod("refresh",Player.class);
+        apiClass.getMethod("isOpen",Player.class,String.class);
+        apiClass.getMethod("isRegistered",String.class);
+        Class<?> contextClass = Class.forName("org.moboxmc.MoBoxGame.Menu.API.MenuContext",false,loader);
+        contextClass.getMethod("refresh");
+        contextClass.getMethod("back");
+        contextClass.getMethod("close");
+        Method isCurrent = contextClass.getMethod("isCurrent");
+        if (isCurrent.getReturnType() != boolean.class) {
+            throw new NoSuchMethodException("MenuContext.isCurrent 返回值不兼容");
+        }
+    }
+
+    private void warnUnavailable() {
+        if (warnedUnavailable) {
+            return;
+        }
+        warnedUnavailable = true;
+        warn("玩家请求打开大厅菜单，但 MoBoxGame-Menu 不可用；已提示玩家并保持大厅其他功能运行");
+    }
+
+    @Override
+    public LobbyConfig getLobbyConfig() {
+        return config;
+    }
+
+    @Override
+    public MessageService getMessages() {
+        return messages;
+    }
+
+    @Override
+    public LobbyMenuSnapshot createSnapshot(String menuId, Player player, Map<String,Object> state) {
+        LobbyConfig snapshot = config;
+        if (LobbyMenuIds.MAIN.equals(menuId)) {
+            return mainSnapshot(player,snapshot);
+        }
+        if (LobbyMenuIds.PROFILE.equals(menuId)) {
+            return profileSnapshot(player,snapshot);
+        }
+        if (LobbyMenuIds.VIP.equals(menuId)) {
+            return vipSnapshot(player,snapshot);
+        }
+        if (LobbyMenuIds.LOBBY_SELECTOR.equals(menuId)) {
+            return lobbySelectorSnapshot(snapshot);
+        }
+        String gameId = state == null ? null : stringValue(state.get("game_id"));
+        if (LobbyMenuIds.ROOMS.equals(menuId)) {
+            return roomsSnapshot(player,gameId,snapshot);
+        }
+        return spectateSnapshot(player,gameId,snapshot);
+    }
+
+    private LobbyMenuSnapshot mainSnapshot(Player player, LobbyConfig snapshot) {
+        List<LobbyMenuIcon> icons = new ArrayList<LobbyMenuIcon>();
         Map<String,Object> itemPlaceholders = sessionService.itemPlaceholders(player);
-        putInventoryItem(inventory,player,"game-menu",itemPlaceholders,snapshot);
-        putInventoryItem(inventory,player,"player-info",itemPlaceholders,snapshot);
-        putInventoryItem(inventory,player,"leave-queue",itemPlaceholders,snapshot);
+        putInventoryItem(icons,player,"game-menu",itemPlaceholders,snapshot,
+                LobbyMenuAction.of(LobbyMenuAction.Type.REFRESH));
+        putInventoryItem(icons,player,"player-info",itemPlaceholders,snapshot,
+                LobbyMenuAction.of(LobbyMenuAction.Type.OPEN_PROFILE));
+        putInventoryItem(icons,player,"leave-queue",itemPlaceholders,snapshot,
+                LobbyMenuAction.of(LobbyMenuAction.Type.LEAVE_QUEUE));
+
         List<GameDefinition> games = snapshot.getGames();
         for (int i = 0; i < games.size(); i++) {
             GameDefinition game = games.get(i);
             LobbyMenuItem item = game.getMenuItem();
-            if (item.getSlot() < 0 || item.getSlot() >= inventory.getSize()) {
-                lib.getPlatform().getLogger().warn("游戏菜单槽位越界：" + game.getGameId() + " = " + item.getSlot());
+            if (item.getSlot() < 0 || item.getSlot() >= snapshot.getMainMenuSize()) {
+                lib.getPlatform().getLogger().warn("游戏菜单槽位越界：" + game.getGameId()
+                        + " = " + item.getSlot());
                 continue;
             }
-            Map<String,Object> placeholders = gamePlaceholders(game,player);
-            inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders));
+            icons.add(icon(item,item.getDisplayName(),item.getLore(),
+                    LobbyMenuAction.target(LobbyMenuAction.Type.GAME,game.getGameId()),
+                    gamePlaceholders(game,player)));
         }
-        //第六行固定入口最后绘制：观战 45、VIP 49、选择大厅 53
-        putMainItem(inventory,snapshot.getVipEntryItem(),itemPlaceholders);
-        putMainItem(inventory,snapshot.getMainSpectatorItem(),itemPlaceholders);
-        putMainItem(inventory,snapshot.getMainLobbySelectorItem(),itemPlaceholders);
-        player.openInventory(inventory);
+        putMainItem(icons,snapshot.getVipEntryItem(),itemPlaceholders,
+                LobbyMenuAction.of(LobbyMenuAction.Type.OPEN_VIP));
+        putMainItem(icons,snapshot.getMainSpectatorItem(),itemPlaceholders,
+                LobbyMenuAction.target(LobbyMenuAction.Type.OPEN_SPECTATE,""));
+        putMainItem(icons,snapshot.getMainLobbySelectorItem(),itemPlaceholders,
+                LobbyMenuAction.of(LobbyMenuAction.Type.OPEN_LOBBY_SELECTOR));
+        return LobbyMenuSnapshot.fixed(LobbyText.plain(messages,"menu.title-main"),
+                snapshot.getMainMenuSize(),filler(snapshot),icons);
     }
 
-    public void openProfile(Player player) {
-        if (player == null || !player.isOnline()) {
-            return;
-        }
-        LobbyConfig snapshot = this.config;
+    private LobbyMenuSnapshot profileSnapshot(Player player, LobbyConfig snapshot) {
+        List<LobbyMenuIcon> icons = new ArrayList<LobbyMenuIcon>();
         LobbyMenuItem item = snapshot.getInventoryItem("player-info");
-        if (item == null || !item.isEnabled()) {
-            return;
+        if (item != null && item.isEnabled()) {
+            Map<String,Object> placeholders = sessionService.itemPlaceholders(player);
+            LobbyMenuItem centered = new LobbyMenuItem(item.getId(),true,snapshot.getProfileCenterSlot(),
+                    item.getMaterial(),item.getData(),item.getDisplayName(),item.getLore());
+            icons.add(icon(centered,centered.getDisplayName(),centered.getLore(),
+                    LobbyMenuAction.of(LobbyMenuAction.Type.REFRESH),placeholders));
         }
-        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.PROFILE,null);
-        Inventory inventory = Bukkit.createInventory(holder,snapshot.getProfileMenuSize(),
-                ColorCode.translate(LobbyText.plain(messages,"menu.title-profile")));
-        holder.setInventory(inventory);
-        fill(inventory,snapshot);
-        LobbyMenuItem centered = new LobbyMenuItem(item.getId(),true,snapshot.getProfileCenterSlot(),
-                item.getMaterial(),item.getData(),item.getDisplayName(),item.getLore());
-        Map<String,Object> placeholders = sessionService.itemPlaceholders(player);
-        inventory.setItem(centered.getSlot(),MaterialUtil.createItem(centered,centered.getDisplayName(),
-                centered.getLore(),placeholders));
-        putBackItem(inventory,snapshot.getProfileBackSlot());
-        player.openInventory(inventory);
+        icons.add(backIcon(snapshot.getProfileBackSlot()));
+        return LobbyMenuSnapshot.fixed(LobbyText.plain(messages,"menu.title-profile"),
+                snapshot.getProfileMenuSize(),filler(snapshot),icons);
     }
 
-    public void openVipShop(Player player) {
-        if (player == null || !player.isOnline()) {
-            return;
-        }
-        LobbyConfig snapshot = this.config;
-        if (!snapshot.isVipShopEnabled()) {
-            player.sendMessage(LobbyText.prefixed(messages,"vip.shop.disabled"));
-            return;
-        }
-        if (!player.hasPermission(LobbyPermissions.USE)) {
-            player.sendMessage(LobbyText.prefixed(messages,"general.no-permission"));
-            return;
-        }
+    private LobbyMenuSnapshot vipSnapshot(Player player, LobbyConfig snapshot) {
+        List<LobbyMenuIcon> icons = new ArrayList<LobbyMenuIcon>();
         VipShopSnapshot shop = vipShopService.buildSnapshot(player);
-        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.VIP,null);
-        Inventory inventory = Bukkit.createInventory(holder,snapshot.getVipShopSize(),
-                ColorCode.translate(LobbyText.plain(messages,"vip.shop.title")));
-        holder.setInventory(inventory);
-        fill(inventory,snapshot);
-
         Map<String,Object> base = new LinkedHashMap<String,Object>(
                 VipShopText.accountPlaceholders(messages,shop,snapshot));
         base.put("player",player.getName());
         base.put("days",String.valueOf(snapshot.getVipShopDurationDays()));
         LobbyMenuItem infoItem = snapshot.getVipShopInfoItem();
         if (infoItem != null && infoItem.isEnabled() && snapshot.getVipShopInfoSlot() >= 0
-                && snapshot.getVipShopInfoSlot() < inventory.getSize()) {
+                && snapshot.getVipShopInfoSlot() < snapshot.getVipShopSize()) {
             List<String> infoLore = infoItem.getLore();
             if (infoLore.isEmpty()) {
                 infoLore = messages.getList("vip.shop.info-lore");
             }
-            LobbyMenuItem rendered = new LobbyMenuItem(infoItem.getId(),true,snapshot.getVipShopInfoSlot(),
-                    infoItem.getMaterial(),infoItem.getData(),infoItem.getDisplayName(),infoLore);
-            inventory.setItem(rendered.getSlot(),MaterialUtil.createItem(rendered,rendered.getDisplayName(),
-                    rendered.getLore(),base));
+            LobbyMenuItem rendered = new LobbyMenuItem(infoItem.getId(),true,
+                    snapshot.getVipShopInfoSlot(),infoItem.getMaterial(),infoItem.getData(),
+                    infoItem.getDisplayName(),infoLore);
+            icons.add(icon(rendered,rendered.getDisplayName(),rendered.getLore(),
+                    LobbyMenuAction.of(LobbyMenuAction.Type.REFRESH),base));
         }
-
         List<VipTierDefinition> tiers = snapshot.getVipTiers();
         for (int i = 0; i < tiers.size(); i++) {
             VipTierDefinition tier = tiers.get(i);
             LobbyMenuItem item = tier.getItem();
             if (item != null && item.isEnabled() && item.getSlot() >= 0
-                    && item.getSlot() < inventory.getSize()) {
+                    && item.getSlot() < snapshot.getVipShopSize()) {
                 String priceText = vipShopService.formatPrice(tier.getPricePoints());
                 Map<String,Object> placeholders = new LinkedHashMap<String,Object>(base);
                 placeholders.put("tier",item.getDisplayName());
                 placeholders.put("level",String.valueOf(tier.getLevel()));
                 placeholders.put("price",priceText);
                 List<String> lore = VipShopText.purchaseLore(messages,snapshot,tier,priceText);
-                LobbyMenuItem rendered = new LobbyMenuItem(item.getId(),true,item.getSlot(),item.getMaterial(),
-                        item.getData(),item.getDisplayName(),lore);
-                inventory.setItem(rendered.getSlot(),MaterialUtil.createItem(rendered,rendered.getDisplayName(),
-                        rendered.getLore(),placeholders));
+                LobbyMenuItem rendered = new LobbyMenuItem(item.getId(),true,item.getSlot(),
+                        item.getMaterial(),item.getData(),item.getDisplayName(),lore);
+                icons.add(icon(rendered,rendered.getDisplayName(),rendered.getLore(),
+                        LobbyMenuAction.level(LobbyMenuAction.Type.VIP_PURCHASE,tier.getLevel()),
+                        placeholders));
             }
             LobbyMenuItem switchItem = tier.getSwitchItem();
             if (switchItem != null && switchItem.isEnabled() && switchItem.getSlot() >= 0
-                    && switchItem.getSlot() < inventory.getSize()) {
+                    && switchItem.getSlot() < snapshot.getVipShopSize()) {
                 Map<String,Object> switchPlaceholders = new LinkedHashMap<String,Object>(base);
                 switchPlaceholders.putAll(VipShopText.switchPlaceholders(messages,shop,snapshot,tier));
                 List<String> switchLore = VipShopText.switchLore(messages,tier);
                 LobbyMenuItem rendered = new LobbyMenuItem(switchItem.getId(),true,switchItem.getSlot(),
                         switchItem.getMaterial(),switchItem.getData(),switchItem.getDisplayName(),switchLore);
-                inventory.setItem(rendered.getSlot(),MaterialUtil.createItem(rendered,
-                        rendered.getDisplayName(),rendered.getLore(),switchPlaceholders));
+                icons.add(icon(rendered,rendered.getDisplayName(),rendered.getLore(),
+                        LobbyMenuAction.level(LobbyMenuAction.Type.VIP_SWITCH,tier.getLevel()),
+                        switchPlaceholders));
             }
         }
-        putBackItem(inventory,snapshot.getVipShopBackSlot());
-        player.openInventory(inventory);
+        icons.add(backIcon(snapshot.getVipShopBackSlot()));
+        return LobbyMenuSnapshot.fixed(LobbyText.plain(messages,"vip.shop.title"),
+                snapshot.getVipShopSize(),filler(snapshot),icons);
     }
 
-    public void openLobbySelector(Player player) {
-        if (player == null || !player.isOnline()) {
-            return;
-        }
-        LobbyConfig snapshot = this.config;
-        if (!snapshot.isLobbySelectorEnabled()) {
-            player.sendMessage(LobbyText.prefixed(messages,"menu.lobby-selector-disabled"));
-            return;
-        }
-        if (!player.hasPermission(snapshot.getLobbySelectorPermission())) {
-            player.sendMessage(LobbyText.prefixed(messages,"menu.switch-no-permission"));
-            return;
-        }
+    private LobbyMenuSnapshot lobbySelectorSnapshot(LobbyConfig snapshot) {
+        LobbyMenuIcon selectorItem = iconOrNull(snapshot.getMainLobbySelectorItem(),
+                new LinkedHashMap<String,Object>());
+        String material = selectorItem == null ? "NETHER_STAR" : selectorItem.getMaterial();
+        int data = selectorItem == null ? 0 : selectorItem.getData();
+        List<LobbyMenuEntry> entries = new ArrayList<LobbyMenuEntry>();
         List<String> servers = snapshot.getLobbySelectorServers();
-        if (servers.isEmpty()) {
-            player.sendMessage(LobbyText.prefixed(messages,"menu.lobby-selector-empty"));
-            return;
-        }
-
-        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.LOBBY_SELECTOR,null);
-        Inventory inventory = Bukkit.createInventory(holder,snapshot.getLobbySelectorSize(),
-                ColorCode.translate(LobbyText.plain(messages,"menu.title-lobby-selector")));
-        holder.setInventory(inventory);
-        fill(inventory,snapshot);
-
-        LobbyMenuItem icon = snapshot.getMainLobbySelectorItem();
-        String material = icon == null ? "NETHER_STAR" : icon.getMaterial();
-        int data = icon == null ? 0 : icon.getData();
-        int slot = Math.min(10,inventory.getSize() - 1);
         for (int i = 0; i < servers.size(); i++) {
-            int attempts = 0;
-            while (attempts < inventory.getSize()
-                    && (slot < 0 || slot >= inventory.getSize()
-                    || slot == snapshot.getLobbySelectorBackSlot()
-                    || holder.getServer(slot) != null)) {
-                slot++;
-                if (slot >= inventory.getSize()) {
-                    slot = 0;
-                }
-                attempts++;
-            }
-            if (attempts >= inventory.getSize()) {
-                break;
-            }
             String server = servers.get(i);
             Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
             placeholders.put("server",server);
-            LobbyMenuItem serverItem = new LobbyMenuItem("lobby-" + server,true,slot,material,data,
+            entries.add(new LobbyMenuEntry(material,data,
                     LobbyText.plain(messages,"menu.lobby-server-name",placeholders),
-                    messages.getList("menu.lobby-server-lore"));
-            inventory.setItem(slot,MaterialUtil.createItem(serverItem,serverItem.getDisplayName(),
-                    serverItem.getLore(),placeholders));
-            holder.putServer(slot,server);
-            slot++;
+                    messages.getList("menu.lobby-server-lore"),
+                    LobbyMenuAction.target(LobbyMenuAction.Type.LOBBY_SERVER,server)));
         }
-        putBackItem(inventory,snapshot.getLobbySelectorBackSlot());
-        player.openInventory(inventory);
+        int size = snapshot.getLobbySelectorSize();
+        PageLayout layout = pageLayout(size,snapshot.getLobbySelectorBackSlot());
+        List<LobbyMenuIcon> icons = new ArrayList<LobbyMenuIcon>();
+        icons.add(backIcon(layout.backSlot));
+        return new LobbyMenuSnapshot(LobbyText.plain(messages,"menu.title-lobby-selector"),
+                size,filler(snapshot),icons,entries,layout.contentSlots,
+                layout.previousSlot,layout.nextSlot,pageIcon("ARROW","menu.page-previous"),
+                pageIcon("ARROW","menu.page-next"),null);
     }
 
-    public void openRooms(Player player, String gameId) {
-        openRooms(player,gameId,true);
+    private LobbyMenuSnapshot roomsSnapshot(Player player, String gameId, LobbyConfig snapshot) {
+        GameDefinition game = snapshot.getGame(gameId);
+        List<RoomSummary> rooms = game == null ? new ArrayList<RoomSummary>()
+                : roomService.sortedRooms(gameId);
+        List<LobbyMenuEntry> entries = new ArrayList<LobbyMenuEntry>();
+        LobbyMenuItem roomItem = snapshot.getRoomItem();
+        for (int i = 0; i < rooms.size(); i++) {
+            RoomSummary room = rooms.get(i);
+            Map<String,Object> placeholders = roomService.roomPlaceholders(room,game);
+            entries.add(new LobbyMenuEntry(roomItem.getMaterial(),roomItem.getData(),
+                    LobbyText.plain(messages,"menu.room-name",placeholders),
+                    messages.getList("menu.room-lore"),
+                    LobbyMenuAction.target(LobbyMenuAction.Type.ROOM,room.getRoomId())));
+        }
+        int size = snapshot.getRoomMenuSize();
+        PageLayout layout = pageLayout(size,snapshot.getBackSlot());
+        List<LobbyMenuIcon> icons = new ArrayList<LobbyMenuIcon>();
+        icons.add(backIcon(layout.backSlot));
+        Map<String,Object> titlePlaceholders = new LinkedHashMap<String,Object>();
+        titlePlaceholders.put("game",game == null ? gameId : game.getMenuItem().getDisplayName());
+        return new LobbyMenuSnapshot(LobbyText.plain(messages,"menu.title-rooms",titlePlaceholders),
+                size,filler(snapshot),icons,entries,layout.contentSlots,
+                layout.previousSlot,layout.nextSlot,pageIcon("ARROW","menu.page-previous"),
+                pageIcon("ARROW","menu.page-next"),emptyRoomIcon(snapshot,size,snapshot.getBackSlot()));
     }
 
-    private void openRooms(Player player, String gameId, boolean requestSnapshot) {
+    private LobbyMenuSnapshot spectateSnapshot(Player player, String gameId, LobbyConfig snapshot) {
+        GameDefinition game = gameId == null ? null : snapshot.getGame(gameId);
+        List<RoomSummary> rooms = roomService.sortedSpectateRooms(gameId);
+        List<LobbyMenuEntry> entries = new ArrayList<LobbyMenuEntry>();
+        LobbyMenuItem roomItem = snapshot.getRoomItem();
+        for (int i = 0; i < rooms.size(); i++) {
+            RoomSummary room = rooms.get(i);
+            GameDefinition roomGame = snapshot.getGame(room.getGameId());
+            Map<String,Object> placeholders = roomService.roomPlaceholders(room,
+                    roomGame == null ? game : roomGame);
+            entries.add(new LobbyMenuEntry(roomItem.getMaterial(),roomItem.getData(),
+                    LobbyText.plain(messages,"menu.room-name",placeholders),
+                    messages.getList("menu.room-lore"),
+                    LobbyMenuAction.target(LobbyMenuAction.Type.ROOM,room.getRoomId())));
+        }
+        int size = snapshot.getSpectatorMenuSize();
+        PageLayout layout = pageLayout(size,snapshot.getBackSlot());
+        List<LobbyMenuIcon> icons = new ArrayList<LobbyMenuIcon>();
+        icons.add(backIcon(layout.backSlot));
+        Map<String,Object> titlePlaceholders = new LinkedHashMap<String,Object>();
+        titlePlaceholders.put("game",game == null ? "" : game.getMenuItem().getDisplayName());
+        String titleKey = gameId == null ? "menu.title-spectate-all" : "menu.title-spectate";
+        return new LobbyMenuSnapshot(LobbyText.plain(messages,titleKey,titlePlaceholders),
+                size,filler(snapshot),icons,entries,layout.contentSlots,
+                layout.previousSlot,layout.nextSlot,pageIcon("ARROW","menu.page-previous"),
+                pageIcon("ARROW","menu.page-next"),emptyRoomIcon(snapshot,size,snapshot.getBackSlot()));
+    }
+
+    private LobbyMenuIcon emptyRoomIcon(LobbyConfig snapshot, int size, int configuredBack) {
+        PageLayout layout = pageLayout(size,configuredBack);
+        int slot = layout.contentSlots.length == 0 ? 0 : layout.contentSlots[0];
+        LobbyMenuItem roomItem = snapshot.getRoomItem();
+        return new LobbyMenuIcon(slot,roomItem.getMaterial(),roomItem.getData(),
+                LobbyText.plain(messages,"menu.no-rooms-name"),
+                messages.getList("menu.no-rooms-lore"),null);
+    }
+
+    private LobbyMenuIcon filler(LobbyConfig snapshot) {
+        LobbyMenuItem filler = snapshot.getFillerItem();
+        if (filler == null || !filler.isEnabled()) {
+            return null;
+        }
+        return new LobbyMenuIcon(-1,filler.getMaterial(),filler.getData(),
+                filler.getDisplayName(),filler.getLore(),null);
+    }
+
+    private void putInventoryItem(List<LobbyMenuIcon> icons, Player player, String itemId,
+                                  Map<String,Object> placeholders, LobbyConfig snapshot,
+                                  LobbyMenuAction action) {
+        LobbyMenuItem item = snapshot.getInventoryItem(itemId);
+        if (item == null || !item.isEnabled()) {
+            return;
+        }
+        if (item.getSlot() < 0 || item.getSlot() >= snapshot.getMainMenuSize()) {
+            return;
+        }
+        Map<String,Object> itemPlaceholders = new LinkedHashMap<String,Object>(placeholders);
+        if ("leave-queue".equals(itemId)) {
+            QueueEntry entry = queueService.getEntry(player.getUniqueId());
+            PendingQueueRequest pending = queueService.getPending(player.getUniqueId());
+            if (entry == null && pending == null) {
+                itemPlaceholders.put("game","-");
+                itemPlaceholders.put("queue_status","-");
+                itemPlaceholders.put("queue_position","--");
+            } else if (entry == null) {
+                itemPlaceholders.put("game",pending.getGameId());
+                itemPlaceholders.put("queue_status",queueService.displayStatus("PENDING"));
+                itemPlaceholders.put("queue_position","--");
+            }
+        }
+        icons.add(icon(item,item.getDisplayName(),item.getLore(),action,itemPlaceholders));
+    }
+
+    private void putMainItem(List<LobbyMenuIcon> icons, LobbyMenuItem item,
+                             Map<String,Object> placeholders, LobbyMenuAction action) {
+        if (item == null || !item.isEnabled()) {
+            return;
+        }
+        icons.add(icon(item,item.getDisplayName(),item.getLore(),action,placeholders));
+    }
+
+    private LobbyMenuIcon iconOrNull(LobbyMenuItem item, Map<String,Object> placeholders) {
+        if (item == null) {
+            return null;
+        }
+        return icon(item,item.getDisplayName(),item.getLore(),null,placeholders);
+    }
+
+    private LobbyMenuIcon icon(LobbyMenuItem item, String displayName, List<String> lore,
+                               LobbyMenuAction action, Map<String,Object> placeholders) {
+        return new LobbyMenuIcon(item.getSlot(),item.getMaterial(),item.getData(),
+                format(displayName,placeholders),formatList(lore,placeholders),action);
+    }
+
+    private LobbyMenuIcon backIcon(int slot) {
+        return new LobbyMenuIcon(slot,"ARROW",0,
+                LobbyText.plain(messages,"menu.back-name"),
+                messages.getList("menu.back-lore"),
+                LobbyMenuAction.of(LobbyMenuAction.Type.BACK));
+    }
+
+    private LobbyMenuIcon pageIcon(String material, String nameKey) {
+        return new LobbyMenuIcon(-1,material,0,LobbyText.plain(messages,nameKey),
+                messages.getList("menu.page-lore"),null);
+    }
+
+    static PageLayout pageLayout(int size, int configuredBackSlot) {
+        int safeSize = size < 9 ? 9 : size;
+        if (safeSize == 9) {
+            return new PageLayout(new int[] { 0,1,2,3,4,5 },6,8,7);
+        }
+        int bottomRowStart = safeSize - 9;
+        int previousSlot = bottomRowStart;
+        int nextSlot = safeSize - 1;
+        int backSlot = bottomRowStart + 4;
+        if (configuredBackSlot >= bottomRowStart && configuredBackSlot < safeSize
+                && configuredBackSlot != previousSlot && configuredBackSlot != nextSlot) {
+            backSlot = configuredBackSlot;
+        }
+        int[] contentSlots = new int[bottomRowStart];
+        for (int i = 0; i < bottomRowStart; i++) {
+            contentSlots[i] = i;
+        }
+        return new PageLayout(contentSlots,previousSlot,nextSlot,backSlot);
+    }
+
+    private Map<String,Object> gamePlaceholders(GameDefinition game, Player player) {
+        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
+        placeholders.put("game_id",game.getGameId());
+        placeholders.put("game_name",game.getMenuItem().getDisplayName());
+        placeholders.put("joinable_rooms",String.valueOf(roomCache.countJoinable(game.getGameId())));
+        placeholders.put("total_rooms",String.valueOf(roomCache.countRooms(game.getGameId())));
+        placeholders.put("queue_count",String.valueOf(queueService.getQueueCount(game.getGameId())));
+        QueueEntry entry = queueService.getEntry(player.getUniqueId());
+        PendingQueueRequest pending = queueService.getPending(player.getUniqueId());
+        placeholders.put("queue_position",entry == null || entry.getPosition() <= 0
+                ? "--" : String.valueOf(entry.getPosition()));
+        placeholders.put("queue_status",entry != null
+                ? queueService.displayStatus(entry.getStatus())
+                : pending != null ? queueService.displayStatus("PENDING") : "-");
+        placeholders.put("server",game.hasDirectServer() ? game.getDirectServer() : "-");
+        placeholders.put("server_status",LobbyText.plain(messages,game.hasDirectServer()
+                ? "menu.direct-server-online" : "menu.direct-server-preparing"));
+        return placeholders;
+    }
+
+    private String format(String text, Map<String,Object> placeholders) {
+        String result = text == null ? "" : text;
+        if (placeholders == null) {
+            return result;
+        }
+        for (Map.Entry<String,Object> entry : placeholders.entrySet()) {
+            result = result.replace("{" + entry.getKey() + "}",
+                    entry.getValue() == null ? "" : String.valueOf(entry.getValue()));
+        }
+        return result;
+    }
+
+    private List<String> formatList(List<String> lines, Map<String,Object> placeholders) {
+        List<String> result = new ArrayList<String>();
+        if (lines == null) {
+            return result;
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            result.add(format(lines.get(i),placeholders));
+        }
+        return result;
+    }
+
+    @Override
+    public void handleAction(LobbyMenuSession session, LobbyMenuAction action, ClickType clickType) {
+        if (session == null || action == null) {
+            return;
+        }
+        Player player = session.getPlayer();
         if (player == null || !player.isOnline()) {
             return;
         }
-        GameDefinition game = config.getGame(gameId);
+        switch (action.getType()) {
+            case BACK:
+                session.back();
+                return;
+            case REFRESH:
+                session.refresh();
+                return;
+            case OPEN_PROFILE:
+                if (isRightClick(clickType)) {
+                    openProfile(player);
+                }
+                return;
+            case OPEN_VIP:
+                openVipShop(player);
+                return;
+            case OPEN_LOBBY_SELECTOR:
+                openLobbySelector(player);
+                return;
+            case OPEN_SPECTATE:
+                openSpectate(player,action.getTarget().isEmpty() ? null : action.getTarget());
+                return;
+            case GAME:
+                handleGameClick(player,action.getTarget(),clickType,session);
+                return;
+            case ROOM:
+                handleRoomClick(player,action.getTarget(),clickType,session);
+                return;
+            case LOBBY_SERVER:
+                handleLobbyServerClick(player,action.getTarget(),session);
+                return;
+            case VIP_PURCHASE:
+                handleVipPurchase(player,action.getLevel(),session);
+                return;
+            case VIP_SWITCH:
+                handleVipSwitch(player,action.getLevel(),session);
+                return;
+            case LEAVE_QUEUE:
+                if (queueService.leave(player,true)) {
+                    sessionService.giveLobbyItems(player);
+                    refreshIfCurrent(session);
+                }
+                return;
+            default:
+                return;
+        }
+    }
+
+    private void handleGameClick(Player player, String gameId, ClickType clickType,
+                                 LobbyMenuSession session) {
+        LobbyConfig snapshot = this.config;
+        GameDefinition game = snapshot.getGame(gameId);
         if (game == null) {
             player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
             return;
         }
-        if (requestSnapshot) {
-            roomService.request(player,gameId);
-        }
-        LobbyConfig snapshot = this.config;
-        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.ROOMS,gameId);
-        Map<String,Object> titlePlaceholders = new LinkedHashMap<String,Object>();
-        titlePlaceholders.put("game",game.getMenuItem().getDisplayName());
-        Inventory inventory = Bukkit.createInventory(holder,snapshot.getRoomMenuSize(),
-                ColorCode.translate(LobbyText.plain(messages,"menu.title-rooms",titlePlaceholders)));
-        holder.setInventory(inventory);
-        fill(inventory,snapshot);
-
-        List<RoomSummary> rooms = roomService.sortedRooms(gameId);
-        putRoomItems(inventory,holder,rooms,game,snapshot);
-        putBackItem(inventory,snapshot);
-        player.openInventory(inventory);
-    }
-
-    public void openSpectate(Player player, String gameId) {
-        openSpectate(player,gameId,true);
-    }
-
-    private void openSpectate(Player player, String gameId, boolean requestSnapshot) {
-        if (player == null || !player.isOnline()) {
+        if (game.hasDirectServer()) {
+            handleDirectGameClick(player,game,session);
             return;
         }
-        if (!player.hasPermission(LobbyPermissions.SPECTATE)) {
-            player.sendMessage(LobbyText.prefixed(messages,"spectate.no-permission"));
+        if (!game.isQueueEnabled()) {
+            player.sendMessage(LobbyText.prefixed(messages,"menu.game-unavailable"));
             return;
         }
-        if (gameId != null) {
-            GameDefinition game = config.getGame(gameId);
-            if (game == null) {
-                player.sendMessage(LobbyText.prefixed(messages,"rooms.unknown-game",gameId));
-                return;
-            }
-            if (!game.isSpectateEnabled()) {
-                player.sendMessage(LobbyText.prefixed(messages,"spectate.no-spectate-room"));
-                return;
-            }
-            if (requestSnapshot) {
-                roomService.request(player,gameId);
-            }
-        } else if (requestSnapshot) {
-            roomService.requestAll(player);
-        }
-
-        LobbyConfig snapshot = this.config;
-        LobbyMenuHolder holder = new LobbyMenuHolder(LobbyMenuHolder.MenuType.SPECTATE,gameId);
-        String titleKey = gameId == null ? "menu.title-spectate-all" : "menu.title-spectate";
-        Map<String,Object> titlePlaceholders = new LinkedHashMap<String,Object>();
-        GameDefinition game = gameId == null ? null : snapshot.getGame(gameId);
-        titlePlaceholders.put("game",game == null ? "" : game.getMenuItem().getDisplayName());
-        Inventory inventory = Bukkit.createInventory(holder,snapshot.getSpectatorMenuSize(),
-                ColorCode.translate(LobbyText.plain(messages,titleKey,titlePlaceholders)));
-        holder.setInventory(inventory);
-        fill(inventory,snapshot);
-
-        List<RoomSummary> rooms = roomService.sortedSpectateRooms(gameId);
-        putRoomItems(inventory,holder,rooms,game,snapshot);
-        putBackItem(inventory,snapshot);
-        player.openInventory(inventory);
-    }
-
-    public void handleClick(InventoryClickEvent event) {
-        if (event == null || !(event.getWhoClicked() instanceof Player)) {
+        if (isRightClick(clickType)) {
+            openRooms(player,game.getGameId());
             return;
         }
-        Inventory topInventory = event.getView().getTopInventory();
-        if (!(topInventory.getHolder() instanceof LobbyMenuHolder)) {
-            return;
-        }
-        event.setCancelled(true);
-        if (event.getRawSlot() < 0 || event.getRawSlot() >= topInventory.getSize()) {
-            return;
-        }
-        Player player = (Player) event.getWhoClicked();
-        LobbyMenuHolder holder = (LobbyMenuHolder) topInventory.getHolder();
-        int slot = event.getRawSlot();
-        LobbyConfig snapshot = this.config;
-
-        if (holder.getType() == LobbyMenuHolder.MenuType.MAIN) {
-            handleMainClick(player,holder,slot,event.getClick(),snapshot);
-            return;
-        }
-        if (holder.getType() == LobbyMenuHolder.MenuType.LOBBY_SELECTOR) {
-            handleLobbySelectorClick(player,holder,slot,snapshot);
-            return;
-        }
-        if (holder.getType() == LobbyMenuHolder.MenuType.PROFILE) {
-            if (slot == snapshot.getProfileBackSlot()) {
-                openMain(player);
-            } else if (slot == snapshot.getProfileCenterSlot()) {
-                openProfile(player);
-            }
-            return;
-        }
-        if (holder.getType() == LobbyMenuHolder.MenuType.VIP) {
-            handleVipClick(player,slot,snapshot);
-            return;
-        }
-        if (holder.getType() == LobbyMenuHolder.MenuType.ROOMS
-                || holder.getType() == LobbyMenuHolder.MenuType.SPECTATE) {
-            if (slot == snapshot.getBackSlot()) {
-                openMain(player);
-                return;
-            }
-            String roomId = holder.getRoomId(slot);
-            if (roomId != null) {
-                handleRoomClick(player,roomId,event.getClick());
-            }
+        if (queueService.join(player,game)) {
+            sessionService.giveLobbyItems(player);
+            session.close();
         }
     }
 
-    private void handleMainClick(Player player, LobbyMenuHolder holder, int slot,
-                                 ClickType clickType, LobbyConfig snapshot) {
-        if (matchesMain(snapshot.getMainLobbySelectorItem(),slot)) {
-            openLobbySelector(player);
-            return;
-        }
-        if (matchesMain(snapshot.getMainSpectatorItem(),slot)) {
-            openSpectate(player,null);
-            return;
-        }
-        if (matchesMain(snapshot.getVipEntryItem(),slot)) {
-            openVipShop(player);
-            return;
-        }
-        GameDefinition game = snapshot.getGameBySlot(slot);
-        if (game != null) {
-            if (game.hasDirectServer()) {
-                handleDirectGameClick(player,game);
-                return;
-            }
-            if (!game.isQueueEnabled()) {
-                player.sendMessage(LobbyText.prefixed(messages,"menu.game-unavailable"));
-                return;
-            }
-            if (isRightClick(clickType)) {
-                openRooms(player,game.getGameId());
-            } else {
-                if (queueService.join(player,game)) {
-                    sessionService.giveLobbyItems(player);
-                    player.closeInventory();
-                }
-            }
-            return;
-        }
-        if (matches(snapshot,"game-menu",slot)) {
-            openMain(player);
-            return;
-        }
-        if (matches(snapshot,"player-info",slot)) {
-            if (isRightClick(clickType)) {
-                openProfile(player);
-            }
-            return;
-        }
-        if (matches(snapshot,"leave-queue",slot)) {
-            if (queueService.leave(player,true)) {
-                sessionService.giveLobbyItems(player);
-                openMain(player);
-            }
-            return;
-        }
-    }
-
-    private void handleDirectGameClick(Player player, GameDefinition game) {
+    private void handleDirectGameClick(Player player, GameDefinition game, LobbyMenuSession session) {
         if (game == null || player == null) {
             return;
         }
@@ -450,14 +786,13 @@ public final class MenuService {
             player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-queue-active"));
             return;
         }
-
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
         placeholders.put("server",game.getDirectServer());
         ProxyServerSwitchService.Result result = serverSwitchService.requestDirect(
                 player,game.getDirectServer(),game.getDirectPermission());
         if (result == ProxyServerSwitchService.Result.SUCCESS) {
             player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-requested",placeholders));
-            player.closeInventory();
+            session.close();
         } else if (result == ProxyServerSwitchService.Result.NO_PERMISSION) {
             player.sendMessage(LobbyText.prefixed(messages,"menu.direct-connect-no-permission"));
         } else if (result == ProxyServerSwitchService.Result.CURRENT_SERVER) {
@@ -471,50 +806,39 @@ public final class MenuService {
         }
     }
 
-    private void handleVipClick(final Player player, int slot, LobbyConfig snapshot) {
-        if (slot == snapshot.getVipShopBackSlot()) {
-            openMain(player);
+    private void handleVipPurchase(Player player, int level, LobbyMenuSession session) {
+        VipTierDefinition tier = findVipTier(config,level);
+        if (tier == null || tier.getItem() == null || !tier.getItem().isEnabled()) {
             return;
         }
-        if (slot == snapshot.getVipShopInfoSlot()) {
-            openVipShop(player);
+        vipShopService.startPurchase(player,tier,refreshCallback(session));
+    }
+
+    private void handleVipSwitch(Player player, int level, LobbyMenuSession session) {
+        VipTierDefinition tier = findVipTier(config,level);
+        if (tier == null || tier.getSwitchItem() == null || !tier.getSwitchItem().isEnabled()) {
             return;
         }
-        final VipTierDefinition purchaseTier = snapshot.getVipTierBySlot(slot);
-        if (purchaseTier != null && purchaseTier.getItem() != null
-                && purchaseTier.getItem().isEnabled()) {
-            vipShopService.startPurchase(player,purchaseTier,new Runnable() {
-                @Override
-                public void run() {
-                    if (player.isOnline()) {
-                        openVipShop(player);
-                    }
-                }
-            });
-            return;
-        }
-        final VipTierDefinition switchTier = snapshot.getVipSwitchTierBySlot(slot);
-        if (switchTier != null && switchTier.getSwitchItem() != null
-                && switchTier.getSwitchItem().isEnabled()) {
-            vipShopService.startSwitch(player,switchTier,new Runnable() {
-                @Override
-                public void run() {
-                    if (player.isOnline()) {
-                        openVipShop(player);
-                    }
-                }
-            });
+        vipShopService.startSwitch(player,tier,refreshCallback(session));
+    }
+
+    private Runnable refreshCallback(final LobbyMenuSession session) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                refreshIfCurrent(session);
+            }
+        };
+    }
+
+    private void refreshIfCurrent(LobbyMenuSession session) {
+        if (session != null && session.isCurrent()) {
+            session.refresh();
         }
     }
 
-    private void handleLobbySelectorClick(Player player, LobbyMenuHolder holder, int slot,
-                                          LobbyConfig snapshot) {
-        if (slot == snapshot.getLobbySelectorBackSlot()) {
-            openMain(player);
-            return;
-        }
-        String server = holder.getServer(slot);
-        if (server == null) {
+    private void handleLobbyServerClick(Player player, String server, LobbyMenuSession session) {
+        if (server == null || server.trim().isEmpty()) {
             return;
         }
         if (queueService.isQueued(player.getUniqueId()) || queueService.isPending(player.getUniqueId())) {
@@ -526,7 +850,7 @@ public final class MenuService {
         placeholders.put("server",server);
         if (result == ProxyServerSwitchService.Result.SUCCESS) {
             player.sendMessage(LobbyText.prefixed(messages,"menu.switch-requested",placeholders));
-            player.closeInventory();
+            session.close();
         } else if (result == ProxyServerSwitchService.Result.NO_PERMISSION) {
             player.sendMessage(LobbyText.prefixed(messages,"menu.switch-no-permission"));
         } else if (result == ProxyServerSwitchService.Result.CURRENT_SERVER) {
@@ -540,7 +864,8 @@ public final class MenuService {
         }
     }
 
-    private void handleRoomClick(Player player, String roomId, ClickType clickType) {
+    private void handleRoomClick(Player player, String roomId, ClickType clickType,
+                                 LobbyMenuSession session) {
         RoomSummary room = findRoom(roomId);
         if (room == null) {
             player.sendMessage(LobbyText.prefixed(messages,"rooms.room-not-found",roomId));
@@ -569,7 +894,7 @@ public final class MenuService {
             placeholders.put("game",room.getGameId());
             placeholders.put("room",room.getRoomId());
             player.sendMessage(LobbyText.prefixed(messages,"spectate.request-sent",placeholders));
-            player.closeInventory();
+            session.close();
             return;
         }
         if (!room.isJoinable()) {
@@ -578,14 +903,13 @@ public final class MenuService {
         }
         if (queueService.join(player,game)) {
             sessionService.giveLobbyItems(player);
-            player.closeInventory();
+            session.close();
         }
     }
 
     private RoomSummary findRoom(String roomId) {
-        Collection<org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload> snapshots =
-                roomCache.snapshots().values();
-        for (org.moboxmc.MoBoxGame.Lib.Protocol.Payload.RoomListSnapshotPayload snapshot : snapshots) {
+        Collection<RoomListSnapshotPayload> snapshots = roomCache.snapshots().values();
+        for (RoomListSnapshotPayload snapshot : snapshots) {
             if (snapshot.getRooms() == null) {
                 continue;
             }
@@ -598,154 +922,52 @@ public final class MenuService {
         return null;
     }
 
-    public void refreshOpenMenus() {
-        if (!config.isRoomRefreshOpenMenus()) {
-            return;
+    private VipTierDefinition findVipTier(LobbyConfig snapshot, int level) {
+        if (snapshot == null) {
+            return null;
         }
-        long now = System.currentTimeMillis();
-        if (now - lastOpenMenuRefreshAt < 750L) {
-            return;
-        }
-        lastOpenMenuRefreshAt = now;
-        Collection<? extends Player> online = Bukkit.getOnlinePlayers();
-        for (Player player : online) {
-            if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof LobbyMenuHolder)) {
-                continue;
-            }
-            LobbyMenuHolder holder = (LobbyMenuHolder) player.getOpenInventory().getTopInventory().getHolder();
-            if (holder.getType() == LobbyMenuHolder.MenuType.ROOMS) {
-                openRooms(player,holder.getGameId(),false);
-            } else if (holder.getType() == LobbyMenuHolder.MenuType.SPECTATE) {
-                openSpectate(player,holder.getGameId(),false);
+        List<VipTierDefinition> tiers = snapshot.getVipTiers();
+        for (int i = 0; i < tiers.size(); i++) {
+            if (tiers.get(i).getLevel() == level) {
+                return tiers.get(i);
             }
         }
+        return null;
     }
 
-    public void closeAll() {
-        Collection<? extends Player> online = Bukkit.getOnlinePlayers();
-        for (Player player : online) {
-            if (player.getOpenInventory().getTopInventory().getHolder() instanceof LobbyMenuHolder) {
-                player.closeInventory();
-            }
-        }
+    private Map<String,Object> gameContext(String gameId) {
+        Map<String,Object> context = new LinkedHashMap<String,Object>();
+        context.put("game_id",gameId);
+        return context;
     }
 
-    private void putInventoryItem(Inventory inventory, Player player, String itemId,
-                                  Map<String,Object> placeholders, LobbyConfig snapshot) {
-        LobbyMenuItem item = snapshot.getInventoryItem(itemId);
-        if (item == null || !item.isEnabled()) {
-            return;
-        }
-        if (item.getSlot() < 0 || item.getSlot() >= inventory.getSize()) {
-            return;
-        }
-        Map<String,Object> itemPlaceholders = new LinkedHashMap<String,Object>(placeholders);
-        if ("leave-queue".equals(itemId)) {
-            QueueEntry entry = queueService.getEntry(player.getUniqueId());
-            PendingQueueRequest pending = queueService.getPending(player.getUniqueId());
-            if (entry == null && pending == null) {
-                itemPlaceholders.put("game","-");
-                itemPlaceholders.put("queue_status","-");
-                itemPlaceholders.put("queue_position","--");
-            } else if (entry == null) {
-                itemPlaceholders.put("game",pending.getGameId());
-                itemPlaceholders.put("queue_status",queueService.displayStatus("PENDING"));
-                itemPlaceholders.put("queue_position","--");
-            }
-        }
-        inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),itemPlaceholders));
-    }
-
-    private void putMainItem(Inventory inventory, LobbyMenuItem item, Map<String,Object> placeholders) {
-        if (item == null || !item.isEnabled() || item.getSlot() < 0 || item.getSlot() >= inventory.getSize()) {
-            return;
-        }
-        inventory.setItem(item.getSlot(),MaterialUtil.createItem(item,item.getDisplayName(),
-                item.getLore(),placeholders));
-    }
-
-    private Map<String,Object> gamePlaceholders(GameDefinition game, Player player) {
-        Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
-        placeholders.put("game_id",game.getGameId());
-        placeholders.put("game_name",game.getMenuItem().getDisplayName());
-        placeholders.put("joinable_rooms",String.valueOf(roomCache.countJoinable(game.getGameId())));
-        placeholders.put("total_rooms",String.valueOf(roomCache.countRooms(game.getGameId())));
-        placeholders.put("queue_count",String.valueOf(queueService.getQueueCount(game.getGameId())));
-        QueueEntry entry = queueService.getEntry(player.getUniqueId());
-        PendingQueueRequest pending = queueService.getPending(player.getUniqueId());
-        placeholders.put("queue_position",entry == null || entry.getPosition() <= 0 ? "--" : String.valueOf(entry.getPosition()));
-        placeholders.put("queue_status",entry != null
-                ? queueService.displayStatus(entry.getStatus())
-                : pending != null ? queueService.displayStatus("PENDING") : "-");
-        placeholders.put("server",game.hasDirectServer() ? game.getDirectServer() : "-");
-        placeholders.put("server_status",LobbyText.plain(messages,game.hasDirectServer()
-                ? "menu.direct-server-online" : "menu.direct-server-preparing"));
-        return placeholders;
-    }
-
-    private void putRoomItems(Inventory inventory, LobbyMenuHolder holder, List<RoomSummary> rooms,
-                              GameDefinition game, LobbyConfig snapshot) {
-        if (rooms.isEmpty()) {
-            int center = inventory.getSize() / 2;
-            String name = LobbyText.plain(messages,"menu.no-rooms-name");
-            List<String> lore = messages.getList("menu.no-rooms-lore");
-            inventory.setItem(center,MaterialUtil.createItem(snapshot.getRoomItem(),name,lore,new LinkedHashMap<String,Object>()));
-            return;
-        }
-        int index = 0;
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            if (slot == snapshot.getBackSlot()) {
-                continue;
-            }
-            if (index >= rooms.size()) {
-                break;
-            }
-            RoomSummary room = rooms.get(index);
-            Map<String,Object> placeholders = roomService.roomPlaceholders(room,game);
-            String name = LobbyText.plain(messages,"menu.room-name",placeholders);
-            List<String> lore = messages.getList("menu.room-lore");
-            inventory.setItem(slot,MaterialUtil.createItem(snapshot.getRoomItem(),name,lore,placeholders));
-            holder.putRoom(slot,room.getRoomId());
-            index++;
-        }
-    }
-
-    private void putBackItem(Inventory inventory, LobbyConfig snapshot) {
-        putBackItem(inventory,snapshot.getBackSlot());
-    }
-
-    private void putBackItem(Inventory inventory, int slot) {
-        if (slot < 0 || slot >= inventory.getSize()) {
-            return;
-        }
-        LobbyMenuItem back = new LobbyMenuItem("back",true,slot,"ARROW",0,
-                LobbyText.plain(messages,"menu.back-name"),messages.getList("menu.back-lore"));
-        inventory.setItem(slot,MaterialUtil.createItem(back,back.getDisplayName(),back.getLore(),
-                new LinkedHashMap<String,Object>()));
-    }
-
-    private void fill(Inventory inventory, LobbyConfig snapshot) {
-        LobbyMenuItem filler = snapshot.getFillerItem();
-        if (filler == null || !filler.isEnabled()) {
-            return;
-        }
-        ItemStack stack = MaterialUtil.createItem(filler,filler.getDisplayName(),filler.getLore(),
-                new LinkedHashMap<String,Object>());
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            inventory.setItem(slot,stack);
-        }
-    }
-
-    private boolean matches(LobbyConfig snapshot, String itemId, int slot) {
-        LobbyMenuItem item = snapshot.getInventoryItem(itemId);
-        return item != null && item.isEnabled() && item.getSlot() == slot;
-    }
-
-    private boolean matchesMain(LobbyMenuItem item, int slot) {
-        return item != null && item.isEnabled() && item.getSlot() == slot;
+    private String stringValue(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     private boolean isRightClick(ClickType clickType) {
         return clickType == ClickType.RIGHT || clickType == ClickType.SHIFT_RIGHT;
+    }
+
+    private void warn(String message) {
+        lib.getPlatform().getLogger().warn(message);
+    }
+
+    private void error(String message, Throwable error) {
+        lib.getPlatform().getLogger().error(message,error);
+    }
+
+    static final class PageLayout {
+        final int[] contentSlots;
+        final int previousSlot;
+        final int nextSlot;
+        final int backSlot;
+
+        private PageLayout(int[] contentSlots, int previousSlot, int nextSlot, int backSlot) {
+            this.contentSlots = contentSlots;
+            this.previousSlot = previousSlot;
+            this.nextSlot = nextSlot;
+            this.backSlot = backSlot;
+        }
     }
 }

@@ -25,5 +25,13 @@ if ! unzip -p "${jar_file}" plugin.yml | grep -Eq '^depend:[[:space:]]*\[[^]]*Mo
   echo "错误：plugin.yml 未声明 MoBoxGame-Lib 依赖"
   exit 1
 fi
+if grep -q '^org/moboxmc/MoBoxGame/Menu/' <<< "${entries}"; then
+  echo "错误：Lobby JAR 仍包含 MoBoxGame-Menu 类"
+  exit 1
+fi
+if ! unzip -p "${jar_file}" plugin.yml | grep -Eq '^softdepend:[[:space:]]*\[[^]]*MoBoxGame-Menu'; then
+  echo "错误：plugin.yml 未声明 MoBoxGame-Menu 软依赖"
+  exit 1
+fi
 
-echo "JAR 内容检查通过：未包含 Lib 类，plugin.yml 依赖正确"
+echo "JAR 内容检查通过：未包含 Lib/Menu/SnakeYAML 类，plugin.yml 依赖正确"

@@ -6,7 +6,7 @@
 
     <groupId>org.moboxmc</groupId>
     <artifactId>MoBoxGame-Lobby</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.2.0</version>
     <packaging>jar</packaging>
 
     <name>MoBoxGame-Lobby</name>
@@ -19,6 +19,7 @@
         <maven.compiler.source>8</maven.compiler.source>
         <maven.compiler.target>8</maven.compiler.target>
         <moboxgame.lib.version>0.1.0-SNAPSHOT</moboxgame.lib.version>
+        <moboxgame.menu.version>0.1.0</moboxgame.menu.version>
         <spigot.api.version>1.8.8-R0.1-SNAPSHOT</spigot.api.version>
     </properties>
 
@@ -41,6 +42,13 @@
             <groupId>org.moboxmc</groupId>
             <artifactId>MoBoxGame-Lib-Spigot</artifactId>
             <version>${moboxgame.lib.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- 通用箱子菜单由服务端部署，Lobby JAR 只编译期引用。 -->
+        <dependency>
+            <groupId>org.moboxmc</groupId>
+            <artifactId>MoBoxGame-Menu</artifactId>
+            <version>${moboxgame.menu.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>

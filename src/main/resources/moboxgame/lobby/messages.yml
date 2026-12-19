@@ -23,6 +23,7 @@ general:
 
 #菜单
 menu:
+  unavailable: "&c大厅菜单服务未就绪，请安装并启用 MoBoxGame-Menu 后重试"
   title-main: "&8MoBoxGame · 游戏选择"
   title-rooms: "&8房间列表 · {game}"
   title-spectate: "&8观战入口 · {game}"
@@ -51,6 +52,10 @@ menu:
   back-name: "&a返回游戏选择"
   back-lore:
     - "&7点击返回上一级"
+  page-previous: "&e上一页"
+  page-next: "&e下一页"
+  page-lore:
+    - "&7当前第 &f{page}&7/&f{total_pages}&7 页"
   room-name: "{state_color}{room_id}"
   room-lore:
     - "&7游戏：&f{game}"
@@ -269,6 +274,7 @@ admin:
     - "&7房间缓存：&f{rooms} &7| 在线玩家：&f{players}"
     - "&7Level Provider：&f{level_provider} &7| VIP Provider：&f{vip_provider}"
   menu-opened: "&a已为 &f{player}&a 打开游戏选择菜单"
+  menu-open-failed: "&c无法为 &f{player}&c 打开菜单，请检查 MoBoxGame-Menu 是否已安装并启用"
   local-queue-cleared: "&e已清理 &f{player}&e 的本地排队状态"
   provider-installed: "已接入"
   provider-missing: "未接入"

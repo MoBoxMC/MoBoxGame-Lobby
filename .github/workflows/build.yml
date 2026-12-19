@@ -30,6 +30,15 @@ jobs:
         run: |
           chmod +x .deps/MoBoxGame-Lib/mvnw
           .deps/MoBoxGame-Lib/mvnw -B -f .deps/MoBoxGame-Lib/pom.xml install -DskipTests
+      - name: Checkout MoBoxGame-Menu
+        uses: actions/checkout@v4
+        with:
+          repository: MoBoxMC/MoBoxGame-Menu
+          path: .deps/MoBoxGame-Menu
+      - name: Install MoBoxGame-Menu
+        run: |
+          chmod +x .deps/MoBoxGame-Menu/mvnw
+          .deps/MoBoxGame-Menu/mvnw -B -f .deps/MoBoxGame-Menu/pom.xml install -DskipTests
       - name: Build and test
         run: |
           chmod +x mvnw

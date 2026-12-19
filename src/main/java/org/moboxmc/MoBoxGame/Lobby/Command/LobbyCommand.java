@@ -20,7 +20,7 @@ import org.moboxmc.MoBoxGame.Lobby.Room.RoomCache;
 import org.moboxmc.MoBoxGame.Lobby.Room.RoomService;
 import org.moboxmc.MoBoxGame.Lobby.Session.LobbySessionService;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
-import org.moboxmc.MoBoxGame.Lobby.Util.MaterialUtil;
+import org.moboxmc.MoBoxGame.Lobby.Util.LobbyItemFactory;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -146,7 +146,7 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(LobbyText.prefixed(messages,"admin.header"));
         List<String> lines = messages.getList("admin.status");
         for (String line : lines) {
-            sender.sendMessage(MaterialUtil.format(line,placeholders));
+            sender.sendMessage(LobbyItemFactory.format(line,placeholders));
         }
     }
 
@@ -166,10 +166,13 @@ public final class LobbyCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(LobbyText.prefixed(messages,"general.player-offline",placeholders));
             return;
         }
-        menuService.openMain(target);
         Map<String,Object> placeholders = new LinkedHashMap<String,Object>();
         placeholders.put("player",target.getName());
-        sender.sendMessage(LobbyText.prefixed(messages,"admin.menu-opened",placeholders));
+        if (menuService.openMain(target)) {
+            sender.sendMessage(LobbyText.prefixed(messages,"admin.menu-opened",placeholders));
+        } else {
+            sender.sendMessage(LobbyText.prefixed(messages,"admin.menu-open-failed",placeholders));
+        }
     }
 
     private void clearQueue(CommandSender sender, String playerName) {

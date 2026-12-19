@@ -2,6 +2,8 @@
 
 MoBoxGame Spigot 1.8.8 大厅交互插件，提供游戏选择、排队、房间列表和观战入口。
 
+当前版本：`0.2.0`
+
 ## 功能
 
 - 游戏选择菜单、房间列表菜单和观战入口。
@@ -21,12 +23,13 @@ MoBoxGame Spigot 1.8.8 大厅交互插件，提供游戏选择、排队、房间
 
 - Spigot 1.8.8
 - 已安装共享插件 `MoBoxGame-Lib`
+- 安装 `MoBoxGame-Menu` 以启用全部箱子菜单；缺少时大厅仍可启动，但菜单入口会提示服务未就绪
 - Proxy 已配置大厅服务器、队列和房间同步
 - 可选安装 `MoBoxGame-Level`、`MoBoxGame-VIP`、`MoBoxGame-Points`（VIP 购买需要 VIP 与 Points 同时就绪）
 
 ### 安装步骤
 
-1. 将 `MoBoxGame-Lib` 和 `MoBoxGame-Lobby` 的 JAR 放入服务端 `plugins/` 目录。
+1. 将 `MoBoxGame-Lib`、`MoBoxGame-Menu` 和 `MoBoxGame-Lobby` 的 JAR 放入服务端 `plugins/` 目录。
 2. 启动一次服务器，生成 `plugins/MoBoxGame-Lobby/config.yml` 和 `messages.yml`。
 3. 修改 `config.yml` 中的 `server-id`、出生点和游戏入口。
 4. 确认 `server-id` 与 Proxy 中的大厅服务器名一致。
@@ -35,10 +38,11 @@ MoBoxGame Spigot 1.8.8 大厅交互插件，提供游戏选择、排队、房间
 ```text
 plugins/
 ├─ MoBoxGame-Lib-*.jar
+├─ MoBoxGame-Menu-*.jar
 └─ MoBoxGame-Lobby-*.jar
 ```
 
-`MoBoxGame-Lib` 是必需依赖，缺少时 Lobby 不会启用。
+`MoBoxGame-Lib` 是必需依赖，缺少时 Lobby 不会启用。`MoBoxGame-Menu` 负责全部箱子菜单的会话、返回栈、分页、点击保护和材质适配；未安装时仅禁用 GUI，基础物品、命令、NPC 与队列仍可使用。
 
 ## 配置
 
@@ -93,7 +97,7 @@ plugins/
 | `lobby.protection.admin-bypass` | 是否允许管理员绕过方块破坏/放置保护 |
 | `lobby.inventory` | 大厅快捷栏物品的槽位、材料、名称和 Lore，普通槽位必须为 0-8 |
 | `rooms` | 房间列表刷新间隔和菜单刷新行为 |
-| `menu` | 菜单大小、填充物、房间图标、返回按钮和游戏入口 |
+| `menu` | 菜单大小、填充物、房间图标、返回按钮和游戏入口；箱子 UI 由 `MoBoxGame-Menu` 统一绘制 |
 | `menu.main-items` | 主菜单第六行观战入口 |
 | `menu.profile` | 我的大厅资料菜单大小、中心槽位和返回槽位 |
 | `menu.vip-entry` | 主菜单 VIP 入口，默认 49 格 |
@@ -288,6 +292,10 @@ plugins/
 
 如果旧配置中的物品槽位为 9-35，启动或 `/lobby reload` 时会记录警告并回退到对应安全快捷栏槽位，不会静默丢失按钮。
 
+### 分页与返回
+
+房间列表、观战列表和选择大厅列表使用统一分页。默认 54 格菜单的末行为：45 上一页、49 返回、53 下一页；27 格列表会按实际大小自适应。返回按钮使用菜单返回栈回到上一级，没有上一级时安全关闭菜单。
+
 ### 选择大厅
 
 `menu.lobby-selector.servers` 只应填写 Proxy 中的大厅服务器名，例如 `lobby-01`、`lobby-02`，不要填写 Login 或游戏服。
@@ -479,6 +487,14 @@ NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生�
 
 每个游戏实际使用的排队权限由 `config.yml` 的 `menu.games.<游戏ID>.queue-permission` 指定。上表是默认游戏入口对应的权限。
 
+## 菜单依赖与可选插件
+
+### MoBoxGame-Menu
+
+所有箱子菜单由 `MoBoxGame-Menu` 提供。玩家需要拥有 Menu 插件默认提供的 `moboxgame.menu.use` 权限。Lobby 负责大厅内容、权限、队列、点券/VIP 和跨服操作；菜单点击保护、拖拽/Shift/数字键拦截、关闭清理、分页、返回和材质显示由 Menu 插件处理。
+
+未安装、未启用或 API 不兼容时，Lobby 会记录明确提示并禁用箱子菜单；快捷栏、`/queue`、`/spawn`、`/hide`、`/fly`、NPC 命令和其他大厅功能继续工作。
+
 ## 可选依赖
 
 ### MoBoxGame-Level
@@ -493,9 +509,13 @@ NPC 由地图预先放置，Lobby 只负责识别和绑定右键命令，不生�
 
 安装后，VIP 页面会显示点券余额，并通过 PointsApi 执行扣款和失败退款。未安装或 API 未就绪时显示“未接入”，不会扣款或伪造购买成功。
 
-Level、VIP 和 Points 都是可选依赖，不会阻止 Lobby 启动。
+Level、VIP 和 Points 都是可选依赖，不会阻止 Lobby 启动。MoBoxGame-Menu 用于 GUI，缺失时大厅仍启动但菜单不可用。
 
 ## 常见问题
+
+### 菜单无法打开
+
+确认 `MoBoxGame-Menu` 已安装并启用，版本与当前 Lobby 兼容，玩家拥有 `moboxgame.menu.use`。如果只缺少 Menu，大厅命令、快捷栏其他功能、NPC 和队列仍可使用；安装后执行 `/lobby reload` 或在 Menu 就绪后重启服务器。
 
 ### 房间列表为空
 

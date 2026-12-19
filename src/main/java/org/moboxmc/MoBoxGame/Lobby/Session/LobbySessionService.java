@@ -17,7 +17,7 @@ import org.moboxmc.MoBoxGame.Lobby.Queue.PendingQueueRequest;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueEntry;
 import org.moboxmc.MoBoxGame.Lobby.Queue.QueueService;
 import org.moboxmc.MoBoxGame.Lobby.Util.LobbyText;
-import org.moboxmc.MoBoxGame.Lobby.Util.MaterialUtil;
+import org.moboxmc.MoBoxGame.Lobby.Util.LobbyItemFactory;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -92,7 +92,7 @@ public final class LobbySessionService {
                         + " = " + item.getSlot());
                 continue;
             }
-            ItemStack stack = MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
+            ItemStack stack = LobbyItemFactory.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
             player.getInventory().setItem(item.getSlot(),stack);
         }
         LobbyMenuItem hideItem = snapshot.getHideItem();
@@ -110,7 +110,7 @@ public final class LobbySessionService {
                     + " = " + item.getSlot());
             return;
         }
-        ItemStack stack = MaterialUtil.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
+        ItemStack stack = LobbyItemFactory.createItem(item,item.getDisplayName(),item.getLore(),placeholders);
         player.getInventory().setItem(item.getSlot(),stack);
     }
 

@@ -1,10 +1,11 @@
 name: MoBoxGame-Lobby
-version: 0.1.0-SNAPSHOT
+version: 0.2.0
 main: org.moboxmc.MoBoxGame.Lobby.MoBoxGameLobby
 description: MoBoxGame Spigot 1.8.8 大厅交互插件
 author: MoBoxMC
 depend: [MoBoxGame-Lib]
-softdepend: [MoBoxGame-VIP, MoBoxGame-Level, MoBoxGame-Points]
+# MoBoxGame-Menu 缺失时大厅仍启动，但箱子菜单安全禁用。
+softdepend: [MoBoxGame-Menu, MoBoxGame-VIP, MoBoxGame-Level, MoBoxGame-Points]
 
 commands:
   lobby:

@@ -24,7 +24,6 @@ import org.moboxmc.MoBoxGame.Lobby.Command.SpawnCommand;
 import org.moboxmc.MoBoxGame.Lobby.Command.SpectateCommand;
 import org.moboxmc.MoBoxGame.Lobby.Config.LobbyConfig;
 import org.moboxmc.MoBoxGame.Lobby.Listener.LobbyPlayerListener;
-import org.moboxmc.MoBoxGame.Lobby.Listener.MenuListener;
 import org.moboxmc.MoBoxGame.Lobby.Listener.NpcListener;
 import org.moboxmc.MoBoxGame.Lobby.Menu.MenuService;
 import org.moboxmc.MoBoxGame.Lobby.Message.LobbyMessageService;
@@ -91,6 +90,8 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
                 throw new IOException("无法创建插件数据目录：" + getDataFolder().getAbsolutePath());
             }
+            copyResourceIfMissing("moboxgame/lobby/config.yml",getDataFolder().toPath().resolve("config.yml"));
+            copyResourceIfMissing("moboxgame/lobby/messages.yml",getDataFolder().toPath().resolve("messages.yml"));
             configService = new YamlConfigService(getDataFolder().toPath(),
                     "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
             LobbyConfig loadedConfig = new LobbyConfig();
@@ -118,6 +119,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
                     visibilityService,loadedConfig);
             menuService = new MenuService(lib,messages,networkService,roomCache,roomService,queueService,
                     sessionService,vipShopService,this,loadedConfig);
+            menuService.initialize();
             messageHandler = new LobbyMessageHandler(this,lib,queueService,roomCache,menuService,sessionService);
 
             registerProtocol();
@@ -144,7 +146,7 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
             roomRefreshTask = null;
         }
         if (menuService != null) {
-            menuService.closeAll();
+            menuService.shutdown();
         }
         if (visibilityService != null) {
             visibilityService.shutdown();
@@ -186,7 +188,6 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
         playerListener = new LobbyPlayerListener(lib,messages,menuService,sessionService,profileService,
                 queueService,roomService,worldService,visibilityService,modeService,lobbyConfig);
         Bukkit.getPluginManager().registerEvents(playerListener,this);
-        Bukkit.getPluginManager().registerEvents(new MenuListener(menuService),this);
         Bukkit.getPluginManager().registerEvents(new NpcListener(npcService),this);
     }
 
@@ -350,6 +351,31 @@ public final class MoBoxGameLobby extends JavaPlugin implements LobbyApi {
     @Override
     public void reload() {
         reloadLobby();
+    }
+
+    private void copyResourceIfMissing(String resourcePath, java.nio.file.Path target) {
+        if (target == null || Files.exists(target)) {
+            return;
+        }
+        java.io.InputStream input = getResource(resourcePath);
+        if (input == null) {
+            throw new IllegalStateException("插件 JAR 缺少内置资源：" + resourcePath);
+        }
+        try {
+            java.nio.file.Path parent = target.toAbsolutePath().normalize().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.copy(input,target);
+        } catch (IOException e) {
+            throw new IllegalStateException("释放内置配置模板失败：" + resourcePath,e);
+        } finally {
+            try {
+                input.close();
+            } catch (IOException ignored) {
+                //关闭失败不覆盖原始异常。
+            }
+        }
     }
 
     private void logInfo(String message) {

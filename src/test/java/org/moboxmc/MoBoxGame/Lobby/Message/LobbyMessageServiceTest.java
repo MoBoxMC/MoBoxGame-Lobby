@@ -16,6 +16,9 @@ public class LobbyMessageServiceTest {
                 "moboxgame/lobby/config.yml","moboxgame/lobby/messages.yml");
         LobbyMessageService messages = new LobbyMessageService(configService);
 
+        assertTrue(messages.contains("menu.unavailable"));
+        assertTrue(messages.contains("menu.page-previous"));
+        assertTrue(messages.contains("admin.menu-open-failed"));
         assertTrue(messages.contains("queue.pending"));
         assertTrue(messages.contains("queue.already-other"));
         assertTrue(messages.contains("vip.shop.points-unavailable"));
